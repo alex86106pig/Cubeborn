@@ -42,9 +42,9 @@ func shake(strength: float, duration: float = 0.2) -> void:
 	_shake_duration = duration
 
 
-# 正交鏡頭看多大（可視高度，世界單位）慢慢拉到 size：骰子模式擲骰時推近骰盤
-func zoom(size: float, dt: float) -> void:
-	camera.size = lerpf(camera.size, size, 1.0 - exp(-Config.CAMERA.follow_sharpness * 0.6 * dt))
+# 正交鏡頭看多大（可視高度，世界單位）慢慢拉到 size：骰子模式擲骰時推近骰盤；rate 是快幾倍（醞釀推近那顆骰子要快）
+func zoom(size: float, dt: float, rate: float = 1.0) -> void:
+	camera.size = lerpf(camera.size, size, 1.0 - exp(-Config.CAMERA.follow_sharpness * 0.6 * rate * dt))
 
 
 # 俯角慢慢轉到 elevation（弧度）：骰子模式擲骰時抬高、看骰盤比較正。方位角不變，所以 screen_forward / screen_right（移動與瞄準的方向）不受影響
@@ -69,11 +69,11 @@ func _apply_angles() -> void:
 
 
 # 畫面效果用一般 randf()：與模擬無關，各台不必一致
-func follow(target: Vector3, dt: float, snap: bool = false) -> void:
+func follow(target: Vector3, dt: float, snap: bool = false, rate: float = 1.0) -> void:
 	if snap:
 		_target = target
 	else:
-		_target = _target.lerp(target, 1.0 - exp(-Config.CAMERA.follow_sharpness * dt))
+		_target = _target.lerp(target, 1.0 - exp(-Config.CAMERA.follow_sharpness * rate * dt))
 
 	var shake_offset := Vector3.ZERO
 	if _shake_time > 0.0:

@@ -12,11 +12,11 @@ extends Control
 const STEPS := ["帶隊", "擲骰", "開打", "清場", "獎勵"]
 const CHIPS := 10                     # 血量籌碼總數（每枚 = 最大生命的 1/10）
 const CHIP_STACK := 5                 # 一疊幾枚
-const PAPER := Color("efe4cc")        # 卡片紙色
-const PAPER_LIT := Color("fff3cf")    # 骰到技能的右鍵卡
-const PAPER_EDGE := Color("7a5a38")
-const INK := Color("3a2a1a")          # 卡片上的字
-const INK_SUB := Color("6b4a2a")
+const PAPER := UiKit.PAPER            # 卡片紙色（全部畫面共用的桌遊風格，UiKit）
+const PAPER_LIT := UiKit.PAPER_LIT    # 骰到技能的右鍵卡
+const PAPER_EDGE := UiKit.PAPER_EDGE
+const INK := UiKit.INK                # 卡片上的字
+const INK_SUB := UiKit.INK_SUB
 const HP_CHIP := Color("c23b3b")
 const SHIELD_CHIP := Color("3f7fc0")
 const EFFECT_CHIP := Color("2f6f9a")
@@ -101,16 +101,7 @@ func _init() -> void:
 
 
 static func paper_box(color: Color, edge: Color = PAPER_EDGE, width: int = 2) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = edge
-	box.set_border_width_all(width)
-	box.set_corner_radius_all(6)
-	box.set_content_margin_all(10)
-	box.shadow_color = Color(0, 0, 0, 0.45)
-	box.shadow_size = 4
-	box.shadow_offset = Vector2(0, 3)
-	return box
+	return UiKit.paper_box(color, edge, width)
 
 
 func _card_body(head: String, sub: Label, big: Label) -> VBoxContainer:

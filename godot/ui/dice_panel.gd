@@ -27,7 +27,7 @@ const CHIP_RIM := Color("d8c8f0")
 const FLAT_SIDE := 46.0       # 獎勵畫面骰子底下攤平的 6 面：每個小方塊多大（字 = 邊長 × 0.36 = 16，預熱過的字級；3 格寬 146 < 骰子間距約 157）
 const FLAT_GAP := 4.0
 const CARVE_DIE := 64.0          # 刻面時每一面的大小（6 顆 × 6 面）
-const DIM := Color(0.02, 0.03, 0.06, 0.62)
+const DIM := Color(0.06, 0.04, 0.02, 0.62)
 
 var _overlay := Control.new()     # 擲骰、倒數、獎勵時蓋住畫面（擋住滑鼠）
 var _roll_box := VBoxContainer.new()
@@ -1097,8 +1097,12 @@ func handle_key(event: InputEvent) -> bool:
 			_hover_offer = clampi(_hover_offer + dir.x, 0, n - 1) if _hover_offer >= 0 else (0 if dir.x > 0 else n - 1)
 			_paint_cards()
 			return true
-		if n > 0 and MenuNav.is_confirm(event) and _hover_offer >= 0 and _hover_offer < n:
-			pick(_hover_offer)
+		if MenuNav.is_confirm(event):   # 選獎勵時 F 一律算這裡的：還沒選卡就先選第一張（不送去開門）
+			if n > 0 and _hover_offer >= 0 and _hover_offer < n:
+				pick(_hover_offer)
+			elif n > 0:
+				_hover_offer = 0
+				_paint_cards()
 			return true
 		return false
 	if phase != DiceRun.ROLL or not my_turn:

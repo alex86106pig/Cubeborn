@@ -19,8 +19,18 @@ const DIG_BG := Color("241c0c")   # 挖墳進度條的底色
 const HEAL := Color("6cff7a")
 const PLAYER_HURT := Color("ff5050")
 const CHARGES := Color("9cff9c")
-const SLOT_BG := Color(20 / 255.0, 24 / 255.0, 36 / 255.0, 0.85)
-const SLOT_OUTLINE := Color(1, 1, 1, 0.15)
+# 桌遊風格（YangHsu 2026-11-26：所有畫面的 UI 跟背包都跟骰子模式的桌邊配件統一）：深色的底是胡桃木、淺色的是卡紙、字是墨色；原本的深藍全部換掉
+const WOOD := Color("2a1d13")                 # 面板、格子的木頭底
+const WOOD_EDGE := Color("8a6240")            # 木頭面板的邊（銅棕）
+const WOOD_LIT := Color("3e2b1c")             # 木頭底指著、選中時亮一點
+const PAPER := Color("efe4cc")                # 卡紙（按鈕、卡片、提示）
+const PAPER_LIT := Color("fff3cf")            # 卡紙指著、亮起來
+const PAPER_DOWN := Color("d9c7a2")           # 卡紙按下去
+const PAPER_EDGE := Color("7a5a38")
+const INK := Color("3a2a1a")                  # 卡紙上的字
+const INK_SUB := Color("6b4a2a")
+const SLOT_BG := Color(WOOD, 0.88)
+const SLOT_OUTLINE := Color(WOOD_EDGE, 0.55)
 const DENY := Color("ff4040")
 # 選單類畫面（主選單、暫停、設定、連線面板）的字級，各畫面共用（2026-10-27 使用者：標題畫面、Esc 選單的字有大有小）
 const FONT_TITLE := 52     # 頁面標題（已暫停、選擇職業、設定）
@@ -28,7 +38,7 @@ const FONT_HEADING := 32   # 段落標題（畫面、音量）
 const FONT_BODY := 28      # 按鈕、選項、主要文字
 const FONT_NOTE := 20      # 說明、提示、版號
 # 選單的壓黑底色（暫停、主選單、設定頁共用；2026-10-27 使用者：Esc → 回主選單時背景又暗一次，原本 0.65 / 0.82 / 0.9 各不同）
-const MENU_DIM := Color(5 / 255.0, 8 / 255.0, 16 / 255.0, 0.8)
+const MENU_DIM := Color(16 / 255.0, 10 / 255.0, 6 / 255.0, 0.82)   # 暖色的暗（原本深藍，2026-11-26 換桌遊風格）
 # 按鈕三種尺寸（2026-10-27 使用者：按鈕標準化）：UiKit.button(文字, UiKit.BUTTON_?)
 const BUTTON_L := {"size": Vector2(280, 60), "font": FONT_BODY}   # 選單：主選單、暫停畫面、設定頁、結算畫面
 const BUTTON_M := {"size": Vector2(200, 52), "font": 24}          # 面板裡的操作：連線面板（開房、加入、選職業、準備）
@@ -46,8 +56,10 @@ const ITEM_FADE_BG := Color("17181c")       # 技能變淡時混向的底色（�
 const ITEM_BIG_CELL := 60.0                 # 格子這麼大以上字大一級（背包）
 const ITEM_TEXT_CELL := 40.0                # 格子這麼大以上才寫名稱（遺物卡片的小圖不寫，卡片右邊有字）
 const BUTTON_CARD := {"size": Vector2(440, 230), "font": 24}   # 卡片：遺物的 N 選 1（RelicPanel；3 張約 1344 寬）
-const BUTTON_BG := {&"normal": Color(0.12, 0.14, 0.2, 0.85), &"hover": Color(0.22, 0.26, 0.36, 0.95),
-	&"pressed": Color(0.32, 0.38, 0.52, 1.0), &"disabled": Color(0.1, 0.1, 0.12, 0.6)}
+# 按鈕是卡紙：[底色, 邊, 字]（2026-11-26 桌遊風格；原本深藍半透明）
+const BUTTON_BG := {&"normal": [PAPER, PAPER_EDGE, INK], &"hover": [PAPER_LIT, GOLD, INK],
+	&"pressed": [PAPER_DOWN, PAPER_EDGE, INK], &"disabled": [Color(PAPER, 0.45), Color(PAPER_EDGE, 0.5), Color(INK, 0.45)]}
+const BUTTON_FONT_STATES := {&"normal": &"font_color", &"hover": &"font_hover_color", &"pressed": &"font_pressed_color", &"disabled": &"font_disabled_color"}
 
 
 static func label(text: String, size: int, color: Color = Color.WHITE, shadow_px: int = 2) -> Label:
@@ -71,15 +83,57 @@ static func button(text: String, kind: Dictionary = BUTTON_L) -> Button:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.focus_mode = Control.FOCUS_NONE
 	for state: StringName in BUTTON_BG:
-		var box := StyleBoxFlat.new()
-		box.bg_color = BUTTON_BG[state]
-		box.border_color = Color(1, 1, 1, 0.35 if state != &"disabled" else 0.15)
-		box.set_border_width_all(2)
-		box.set_corner_radius_all(6)
+		var look: Array = BUTTON_BG[state]
+		var box := paper_box(look[0], look[1], 2)
+		box.set_content_margin_all(8)
+		if state == &"disabled" or state == &"pressed":
+			box.shadow_size = 0
+		b.add_theme_stylebox_override(state, box)
+		b.add_theme_color_override(BUTTON_FONT_STATES[state], look[2])
+	b.add_theme_stylebox_override(&"hover_pressed", b.get_theme_stylebox(&"pressed"))
+	b.add_theme_color_override(&"font_hover_pressed_color", INK)
+	b.add_theme_color_override(&"font_focus_color", INK)
+	return b
+
+
+# 木頭按鈕：字要上色的（稀有度、玩家色）淺色字放在卡紙上看不清楚，改成木頭底、白字
+static func wood_button(b: Button) -> Button:
+	var looks := {&"normal": [Color(WOOD, 0.92), WOOD_EDGE], &"hover": [WOOD_LIT, GOLD], &"pressed": [WOOD_LIT, WOOD_EDGE], &"disabled": [Color(WOOD, 0.5), Color(WOOD_EDGE, 0.4)]}
+	for state: StringName in looks:
+		var box := wood_box(1.0, looks[state][1])
+		box.bg_color = looks[state][0]
 		box.set_content_margin_all(8)
 		b.add_theme_stylebox_override(state, box)
 	b.add_theme_stylebox_override(&"hover_pressed", b.get_theme_stylebox(&"pressed"))
+	for key: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
+		b.add_theme_color_override(key, Color.WHITE)
+	b.add_theme_color_override(&"font_disabled_color", Color(1, 1, 1, 0.4))
 	return b
+
+
+# 卡紙：按鈕、卡片、提示（淺底、深字）
+static func paper_box(color: Color = PAPER, edge: Color = PAPER_EDGE, width: int = 2) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.border_color = edge
+	box.set_border_width_all(width)
+	box.set_corner_radius_all(6)
+	box.set_content_margin_all(10)
+	box.shadow_color = Color(0, 0, 0, 0.45)
+	box.shadow_size = 4
+	box.shadow_offset = Vector2(0, 3)
+	return box
+
+
+# 木頭面板：深底、白字的面板（屬性、骰子與武器、選角、遺物卡、背包的格子…）
+static func wood_box(alpha: float = 0.94, edge: Color = WOOD_EDGE, width: int = 2) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(WOOD, alpha)
+	box.border_color = edge
+	box.set_border_width_all(width)
+	box.set_corner_radius_all(6)
+	box.set_content_margin_all(10)
+	return box
 
 
 static func rect(color: Color, size: Vector2 = Vector2.ZERO) -> ColorRect:

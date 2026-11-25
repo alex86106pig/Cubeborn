@@ -27,6 +27,8 @@ func _init() -> void:
 	add_child(_status)
 	_address.custom_minimum_size = Vector2(220, UiKit.BUTTON_M.size.y)
 	_address.add_theme_font_size_override(&"font_size", UiKit.BUTTON_M.font)
+	_address.add_theme_stylebox_override(&"normal", UiKit.wood_box(0.95))   # 輸入框也是木頭底（2026-11-26 桌遊風格；預設是灰色）
+	_address.add_theme_stylebox_override(&"focus", UiKit.wood_box(0.95, UiKit.GOLD))
 	_connect_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_connect_row.add_theme_constant_override(&"separation", 8)
 	for c: Control in [_host_button, _address, _join_button]:

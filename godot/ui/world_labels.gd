@@ -231,7 +231,7 @@ func _draw_card(font: Font, pickup: ItemPickup) -> void:
 	var head_h := maxf(shape.y, 40.0)
 	var h := CARD_PAD * 2 + head_h + 6 + body_h
 	var r := Rect2(camera.unproject_position(at) + Vector2(-CARD_W / 2.0, -CARD_GAP - h), Vector2(CARD_W, h))
-	draw_rect(r, Color(0.04, 0.05, 0.08, 0.88))
+	draw_rect(r, Color(UiKit.WOOD, 0.9))
 	draw_rect(r, Color(color, 0.6), false, 1.0)
 	var p := r.position + Vector2(CARD_PAD, CARD_PAD)
 	UiKit.draw_shape(self, pickup.item_id, p + Vector2(0, (head_h - shape.y) / 2.0), CARD_CELL, color)

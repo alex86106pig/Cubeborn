@@ -354,6 +354,9 @@ static func _check_menu_keys(hud: Variant) -> String:
 	var cs: ClassSelect = hud.class_select
 	if not cs.visible:
 		return "主選單選在「單人遊戲」按 F 應打開選角畫面"
+	menu._process(0.0)   # 框是 top_level，不跟著主選單藏（2026-11-26 選角畫面中間留著主選單的金框）
+	if menu.nav.frame.visible or menu._active():
+		return "選角開著時主選單的金框應收起、不收鍵盤：框 %s" % menu.nav.frame.visible
 	hud.show_title(false)
 	cs.open_single()
 	cs.selected = ClassDefs.ORDER[0]
@@ -585,6 +588,11 @@ static func _check_main_menu(hud: Variant) -> String:
 	hud.show_title(true)
 	if not menu.visible or menu.page != &"home" or hud._pause.visible:
 		return "show_title 後應顯示主選單首頁、暫停畫面隱藏"
+	# 桌遊風格（YangHsu 2026-11-26：所有畫面統一）：按鈕是卡紙底、墨色字，選角與面板是木頭底，不再有深藍
+	var nb := (menu.single_button as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
+	var cs_panel := ClassSelect.PANEL_BG
+	if nb.bg_color != UiKit.PAPER or (menu.single_button as Button).get_theme_color(&"font_color") != UiKit.INK or cs_panel.b > cs_panel.r or UiKit.MENU_DIM.b > UiKit.MENU_DIM.r:
+		return "按鈕應是卡紙底（%s）、墨色字，選角面板與壓黑是暖色（不是深藍）：按鈕 %s、選角 %s、壓黑 %s" % [UiKit.PAPER, nb.bg_color, cs_panel, UiKit.MENU_DIM]
 	for b: Button in [menu.single_button, menu.multi_button, menu.weapon_test_button, menu.anim_viewer_button]:
 		if not _shown(b, menu):
 			return "主選單首頁應看得到「%s」" % b.text
@@ -717,6 +725,9 @@ static func _check_settings(hud: Variant, view: WorldView, snd: Variant, w: Worl
 	hud.main_menu.settings_button.pressed.emit()
 	if not panel.visible or hud.main_menu.visible:
 		return "主選單「設定」應打開設定頁、收起主選單（畫面上只有一層壓黑）"
+	hud.main_menu._process(0.0)
+	if hud.main_menu.nav.frame.visible:
+		return "設定頁開著時主選單的金框應收起（框是 top_level，主選單藏起來它不會跟著藏）"
 	for overlay: ColorRect in [hud._pause, hud.main_menu, panel]:
 		if overlay.color != UiKit.MENU_DIM:
 			return "暫停、主選單、設定頁的壓黑要一樣（UiKit.MENU_DIM）：%s 是 %s" % [overlay.name, overlay.color]

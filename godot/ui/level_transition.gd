@@ -11,7 +11,7 @@ const HOLD := 0.35          # 地形換好之後至少再停這麼久（關卡�
 const OPEN := 0.38          # 打開的秒數
 const GIVE_UP := 3.0        # 全黑之後最多等這麼久（連線斷掉、地形沒換）就直接打開
 const RING_POINTS := 96
-const COLOR := Color(0.043, 0.047, 0.059)
+const COLOR := Color(0.055, 0.04, 0.027)   # 暖色的黑（桌遊風格）
 
 enum Phase { IDLE, CLOSING, HOLDING, OPENING }
 

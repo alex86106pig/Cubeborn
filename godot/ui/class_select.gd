@@ -20,9 +20,9 @@ const TILE_SIZE := Vector2(160, 100)
 const STAGE_SIZE := Vector2(800, 860)
 const INFO_SIZE := Vector2(640, 860)
 const INFO_PAD := 24.0
-const BG := Color(6 / 255.0, 8 / 255.0, 14 / 255.0, 0.97)
-const STAGE_BG := Color("151a28")
-const PANEL_BG := Color(0.09, 0.11, 0.16, 0.95)
+const BG := Color(16 / 255.0, 10 / 255.0, 6 / 255.0, 0.97)   # 暖色的暗（跟 UiKit.MENU_DIM 同色、不透明一點）
+const STAGE_BG := Color("1c140d")   # 角色模型的台子（桌遊風格：暗木色）
+const PANEL_BG := Color(UiKit.WOOD, 0.95)
 const PICKED := Color("ffd84a")     # 自己選的那格的框、自己頭上的字
 # 數值條：屬性、短名稱、顯示範圍（固定，加職業不會讓其他人的條子變；2026-10-27 對比頁提案）
 const CHART := [

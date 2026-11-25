@@ -16,8 +16,8 @@ const PREVIEW_SINGLE := 64.0      # 單格（技能、白色道具）畫大一�
 const NAME_FONT := 30
 const CHIP_FONT := 18
 const EFFECT_FONT := 21
-const CARD_BG := Color(0.11, 0.12, 0.16, 0.95)
-const CARD_HOVER_BG := Color(0.17, 0.19, 0.25, 0.97)
+const CARD_BG := Color(UiKit.WOOD, 0.95)
+const CARD_HOVER_BG := Color(UiKit.WOOD_LIT, 0.97)
 
 var _cards := VBoxContainer.new()
 var _title := UiKit.label("", UiKit.FONT_BODY, UiKit.GOLD)

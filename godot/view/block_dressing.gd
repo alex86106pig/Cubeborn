@@ -16,6 +16,7 @@ const WIDE := 2.6          # 比這個厚的牆當成圍起來的一塊
 const SEG_LEN := 2.0       # 牆每段大約多長
 const PLINTH_H := 0.35     # 牆腳那圈石的高度
 const CAP_T := 0.16        # 蓋石厚度
+const CORE_INSET := 0.1    # 厚的一塊中間的芯往內縮：芯的側面跟外露邊的牆外側同一個面會搶著畫、一直閃（YangHsu 2026-11-26 陵墓的牆破圖）
 const BANK_H := 0.9        # 邊界土坡畫多高（碰撞照舊是牆的高度，隱形）
 const FENCE_IN := 0.45     # 鐵柵欄離邊界多遠（往內）
 const PLANT_EDGE := 0.4    # 邊界的樹與灌木離土坡另一邊至少多遠
@@ -248,7 +249,7 @@ func _enclosure(b: Dictionary, c: Array) -> void:
 		return
 	# 中間是建築：石頭屋頂（外凸一點）+ 沿長邊的一道屋脊（YangHsu 2026-11-18：原本填草像花台）
 	var roof: Color = _style.get("roof", _shade(c[1], 0.8))
-	_obox(mid, 0.0, t - 0.1, Vector2(1, 0), sx, sz, _shade(c[0], 0.85), roof)
+	_obox(mid, 0.0, t - 0.1, Vector2(1, 0), sx - CORE_INSET * 2.0, sz - CORE_INSET * 2.0, _shade(c[0], 0.85), roof)
 	_obox(mid, t - 0.1, 0.14, Vector2(1, 0), sx + 0.3, sz + 0.3, _shade(roof, 0.85), roof)
 	var along_x := sx >= sz
 	var ridge_len := (sx if along_x else sz) - 0.6
@@ -272,7 +273,7 @@ func _rock_fill(b: Dictionary, c: Array, mid: Vector2, sx: float, sz: float) -> 
 	var t: float = b.top
 	var fill_h := t - 0.35
 	var rock_top: Color = _style.rock_top
-	_obox(mid, 0.0, fill_h, Vector2(1, 0), sx, sz, _shade(c[0], 0.8), rock_top)
+	_obox(mid, 0.0, fill_h, Vector2(1, 0), sx - CORE_INSET * 2.0, sz - CORE_INSET * 2.0, _shade(c[0], 0.8), rock_top)
 	# 頂上幾塊大岩石（太多太小會像一坑六角形的小餅）
 	for k in int(sx * sz / 14.0):
 		var p := mid + Vector2(_rng.randf_range(-sx / 2.0 + 1.2, sx / 2.0 - 1.2), _rng.randf_range(-sz / 2.0 + 1.2, sz / 2.0 - 1.2))

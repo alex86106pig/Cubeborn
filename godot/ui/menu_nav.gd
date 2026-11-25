@@ -130,6 +130,10 @@ func handle(event: InputEvent, items: Array, vp: Viewport) -> bool:
 
 # 每幀：選的那個不能選了（換頁、藏起來）就換第一個；框框擺到它外面
 func refresh(items: Array) -> void:
+	var host := frame.get_parent() as Control
+	if host != null and not host.is_visible_in_tree():   # 框是 top_level，不跟著畫面藏
+		hide()
+		return
 	sel = step(items, sel, Vector2i.ZERO)
 	frame.visible = sel >= 0
 	if sel >= 0:

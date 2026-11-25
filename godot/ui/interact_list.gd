@@ -11,7 +11,7 @@ const SHIFT := Vector2(70, -40)   # 列表左上角相對角色胸口在畫面�
 const MAX_ROWS := 6
 const FONT_SIZE := 16
 const HINT := "滾輪 / 上下鍵 切換 · F 互動"   # 打包的字型沒有箭頭符號
-const BG := Color(0, 0, 0, 0.6)
+const BG := Color(UiKit.WOOD, 0.85)   # 木頭底（2026-11-26 桌遊風格）
 const PICK_BG := Color(1, 0.85, 0.4, 0.22)
 
 var world: World

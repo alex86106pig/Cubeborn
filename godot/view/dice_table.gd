@@ -46,6 +46,8 @@ const REST_LIN := 0.15                     # 速度小於這個算停住
 const REST_ANG := 0.3                      # 只看翻滾（繞水平軸）：平躺著原地打轉不會換面，不用等它轉完
 const REST_FRAMES := 18                    # 連續停住這麼多個物理步才算停好
 const FLAT_DOT := 0.93                     # 朝上那面的法線跟正上方的夾角餘弦小於這個 = 斜靠著，要推一下
+static var damp_lin: float = ProjectSettings.get_setting("physics/3d/default_linear_damp", 0.1)          # 骰子的阻尼（DAMP_MODE_REPLACE）：世界預設的
+static var damp_ang: float = ProjectSettings.get_setting("physics/3d/default_angular_damp", 0.1) + 0.6   # 世界預設再加 0.6（原本 COMBINE 的效果）
 const MAX_NUDGES := 1                      # 推了這麼多次還斜著：那顆從半空重新丟下來（平平疊著的直接移到空位、不推）
 const SETTLE_TIMEOUT := 6.0               # 到了還沒停好：還在動 / 斜著 / 疊著的那幾顆直接擺平（照最接近朝上的那面），不讓人等
 const ON_TABLE_Y := 0.8                    # 停住時中心高過這個 = 疊在別顆上面：朝上是平的就移到空位、面不變；斜的照斜著處理
@@ -216,7 +218,10 @@ func _make_die(i: int) -> RigidBody3D:
 	d.contact_monitor = true
 	d.max_contacts_reported = 4
 	d.physics_material_override = _phys(0.55, 0.32)
-	d.angular_damp = 0.6
+	d.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE   # 阻尼自己給（= 原本的 世界預設 + 0.6）：放慢時要照倍速縮（_set_slow）
+	d.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	d.linear_damp = damp_lin
+	d.angular_damp = damp_ang
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3.ONE
@@ -876,7 +881,10 @@ func _update_suspense(delta: float) -> void:
 	if _suspense_die >= 0:
 		_suspense_t += delta
 		var d := _dice[_suspense_die]
-		if _suspense_t >= DiceDefs.SUSPENSE_MAX or _die_resting(d, 1.0):
+		if _suspense_t < DiceDefs.SUSPENSE_MIN_LIVE and _die_resting(d, 1.0):
+			_end_suspense()   # 剛開始就停了：鏡頭還沒推到，不推過去看一顆停住的骰子
+			_set_focus(-1)
+		elif _suspense_t >= DiceDefs.SUSPENSE_MAX or _die_resting(d, 1.0):
 			_set_slow(1.0)   # 停了（或放慢太久）：恢復正常速度，鏡頭繼續盯著，整桌停好再揭曉（_begin_hold）
 		elif _slow > DiceDefs.SUSPENSE_SLOW:   # 慢慢變慢
 			_set_slow(maxf(DiceDefs.SUSPENSE_SLOW, _slow - (1.0 - DiceDefs.SUSPENSE_SLOW) * delta / DiceDefs.SUSPENSE_RAMP))
@@ -887,18 +895,28 @@ func _update_suspense(delta: float) -> void:
 			_begin_suspense(k)
 
 
-# 只剩一顆還在翻（其他的差不多停了），而且它停在某一面就能讓同一招湊到 3 個以上：回傳那一顆，否則 -1
+# 只剩一顆還在翻（其他的朝上那面都定了），而且它停在某一面就能讓同一招湊到 3 個以上：回傳那一顆，否則 -1
 # 「在翻」：翻滾或移動夠快、而且沒碰著別顆骰子（疊成一堆靠著慢慢滑的那顆，放慢了也只是看一堆不動的骰子）
+# 其他的看「面定了」不看「停了」：平躺在桌上還在滑的不會換面（2026-11-26 原本等其他的連滑都停，最後一顆正常只剩 0.45 秒就停，放慢推近時已經停了）
 func suspense_candidate() -> int:
 	var moving := -1
 	for i in _dice.size():
-		if _rolling[i] and not _die_resting(_dice[i], 3.0):
+		if _rolling[i] and not _face_settled(_dice[i]):
 			if moving >= 0:
 				return -1
 			moving = i
 	if moving < 0 or _faces.size() < _dice.size() or not _die_tumbling(moving):
 		return -1
 	return moving if _stake_of(moving).size() > 0 else -1
+
+
+# 朝上那面定了：平躺在桌上（不是疊在別顆上）、沒在翻；還在滑、原地打轉都不會換面
+func _face_settled(d: RigidBody3D) -> bool:
+	if d.sleeping:
+		return true
+	var tumble := Vector2(d.angular_velocity.x, d.angular_velocity.z).length() / _slow
+	var bounce := absf(d.linear_velocity.y) / _slow
+	return tumble <= REST_ANG * 3.0 and bounce <= REST_LIN * 3.0 and d.position.y <= ON_TABLE_Y and up_dot(d) >= FLAT_DOT
 
 
 func _die_tumbling(k: int) -> bool:
@@ -969,10 +987,15 @@ func stake() -> Dictionary:
 
 
 # 慢動作：速度乘上倍速的比例、重力乘上倍速平方，軌跡跟原本一樣、只是走得慢
+# 阻尼是「每秒少幾成」、引擎的睡眠看的是實際速度：放慢時都要跟著縮或關掉，不然慢動作裡的骰子比正常停得快
+# （2026-11-26 量：醞釀那顆正常還會翻 0.45 秒，放 0.4 倍應該看到 1.1 秒，實際只有 0.55 秒；YangHsu：骰子停了才放大跟慢動作）
 func _set_slow(v: float) -> void:
 	var ratio := v / _slow
 	for i in _dice.size():
 		var d := _dice[i]
+		d.linear_damp = damp_lin * v
+		d.angular_damp = damp_ang * v
+		d.can_sleep = v >= 1.0
 		if _rolling[i] and not d.freeze:
 			d.linear_velocity *= ratio
 			d.angular_velocity *= ratio
@@ -1087,7 +1110,8 @@ func _update_camera(delta: float) -> void:
 	if _cam_focus >= 0 and _cam_focus < _dice.size():
 		var at := _dice[_cam_focus].position
 		want = Transform3D.IDENTITY.translated(at + Vector3(0, 6.5, 4.2)).looking_at(at, Vector3.UP)
-	_camera.transform = _camera.transform.interpolate_with(want, clampf(delta * 5.0, 0.0, 1.0))
+	var rate := DiceDefs.SUSPENSE_CAM_RATE if _cam_focus >= 0 else 1.0   # 醞釀推近要快（同 main.gd 的遊戲鏡頭）
+	_camera.transform = _camera.transform.interpolate_with(want, clampf(delta * 5.0 * rate, 0.0, 1.0))
 
 
 

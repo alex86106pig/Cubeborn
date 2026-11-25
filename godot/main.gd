@@ -863,8 +863,10 @@ func _process(delta: float) -> void:
 	world_view.profile = perf != null and perf.recording(_elapsed)
 	var tray: Variant = hud.dice_panel.camera_focus()   # 骰子模式擲骰：鏡頭轉到戰場旁的骰盤（放慢時推近那一顆）；倒數時回到自己
 	if tray != null:
-		camera_rig.follow(tray, delta)
-		camera_rig.zoom(DiceDefs.TRAY_VIEW_FOCUS if hud.dice_panel.table.focus_point() != null else DiceDefs.TRAY_VIEW, delta)
+		var focus := hud.dice_panel.table.focus_point() != null
+		var rate := DiceDefs.SUSPENSE_CAM_RATE if focus else 1.0   # 醞釀：最後一顆通常只剩不到半秒（正常速度）就停，推近要快，不然推到了它也停了
+		camera_rig.follow(tray, delta, false, rate)
+		camera_rig.zoom(DiceDefs.TRAY_VIEW_FOCUS if focus else DiceDefs.TRAY_VIEW, delta, rate)
 		camera_rig.tilt(deg_to_rad(args.dice_tilt) if args.dice_tilt > 0.0 else DiceDefs.TRAY_ELEVATION, delta)
 	else:
 		camera_rig.follow(_player_view_position(alpha), delta)

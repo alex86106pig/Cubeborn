@@ -29,6 +29,7 @@ var _home := VBoxContainer.new()
 var _method := VBoxContainer.new()
 var _multi := VBoxContainer.new()
 var nav: MenuNav   # 鍵盤：WASD 選、F 按（MenuNav）
+var covers: Array[Control] = []   # 蓋在主選單上面的畫面（選角、設定；HUD 填）：開著時主選單的框收起、不收鍵盤
 
 
 func _init() -> void:
@@ -98,13 +99,25 @@ func show_page(p: StringName) -> void:
 
 
 func _process(_dt: float) -> void:
-	if visible:
+	if _active():
 		nav.refresh(MenuNav.buttons_in(self))
+	else:
+		nav.hide()   # 框是 top_level，不跟著主選單藏：被選角蓋住、被設定頁收起時要自己收（2026-11-26 選角畫面中間留著金框）
 
 
 func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and nav.handle(event, MenuNav.buttons_in(self), get_viewport()):
+	if _active() and nav.handle(event, MenuNav.buttons_in(self), get_viewport()):
 		get_viewport().set_input_as_handled()
+
+
+# 看得到、上面沒有蓋著選角或設定頁
+func _active() -> bool:
+	if not is_visible_in_tree():
+		return false
+	for c in covers:
+		if is_instance_valid(c) and c.is_visible_in_tree():
+			return false
+	return true
 
 
 func _choose(m: StringName) -> void:

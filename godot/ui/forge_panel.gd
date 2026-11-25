@@ -216,7 +216,7 @@ func _rebuild_row(i: int, inst: Dictionary) -> void:
 		c.queue_free()
 	for id: StringName in inst.get("affixes", []):
 		var a: Dictionary = WeaponDropDefs.AFFIXES[id]
-		var b := UiKit.button(("● " if _keep[i] == id else "○ ") + a.desc, ROW)
+		var b := UiKit.wood_button(UiKit.button(("● " if _keep[i] == id else "○ ") + a.desc, ROW))   # 字照羈絆上色：木頭底才看得清楚
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_FILL   # 說明長短不一：同一排都撐滿面板寬，左緣對齊
 		var color: Color = BondDefs.BONDS[a.bond].color if BondDefs.BONDS.has(a.bond) else UiKit.MANA_FILL   # 魔力詞條不屬於羈絆

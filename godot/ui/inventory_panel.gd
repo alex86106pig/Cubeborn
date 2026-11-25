@@ -14,7 +14,7 @@ signal op_requested(op: Array)
 
 const CELL := 60          # 倉庫一格
 const BCELL := 60         # 盤上一格（主袋與袋子）
-const LOCK_FILL := Color(0.03, 0.03, 0.05, 0.82)   # 背包合併的鎖格
+const LOCK_FILL := Color(0.05, 0.035, 0.02, 0.82)   # 背包合併的鎖格
 const BAG_HEAD := 26      # 袋子外側的標題條寬度（盤的四邊各留這麼多）
 const HEAD_FONT := 15     # 標題條的字（檢查「背包介面」量上下標題條的字放不放得下）
 const SIDE_GAP := 24      # 盤和右欄之間
@@ -48,8 +48,8 @@ const CLICK_SLOP := 6.0     # 按下到放開移動不超過這麼多像素算�
 const NOTICE_MS := 2000     # 右鍵裝不上時的提示顯示多久
 const DIM_ALPHA := 0.25                # 滑鼠停在羈絆上時，不屬於那個羈絆的東西變淡
 const SIDE_COLORS := {&"top": Color("6a3f8f"), &"left": Color("3f6a8f"), &"right": Color("8f5a3f"), &"bottom": Color("4f7a4f")}   # 袋子的標題條
-const SIDE_FILLS := {&"top": Color("2a2140"), &"left": Color("1d2d42"), &"right": Color("3a2a24"), &"bottom": Color("22332a")}    # 袋子的底色（不透明，背後的東西才不會透出來）
-const SHADE := Color(0.05, 0.07, 0.11, 0.68)   # 放不下的地方、滑鼠沒停著的袋子蓋上這層
+const SIDE_FILLS := {&"top": Color("2a1f2a"), &"left": Color("24252a"), &"right": Color("32241c"), &"bottom": Color("26281e")}    # 袋子的底色（不透明，背後的東西才不會透出來）
+const SHADE := Color(0.06, 0.04, 0.025, 0.68)   # 放不下的地方、滑鼠沒停著的袋子蓋上這層
 const OK_TINT := Color(0.49, 1.0, 0.6)        # 拿著袋子時亮起來的位置
 
 var world: World
@@ -790,7 +790,7 @@ func _draw_board(font: Font, me: Player) -> void:
 	if _drag.has("bag"):
 		_draw_bag_spots(me)
 	var core := Rect2(_core_origin(), Vector2(m) * BCELL)
-	draw_rect(core, Color(0.11, 0.13, 0.19))
+	draw_rect(core, UiKit.WOOD_LIT)
 	for y in m.y:
 		for x in m.x:
 			draw_rect(_bcell_rect(Vector2i(x, y)).grow(-1), Color(1, 1, 1, 0.05))
@@ -978,7 +978,7 @@ func _draw_bag_head(font: Font, b: Dictionary, head: Rect2, key_number: int, man
 		if b.kind == &"key":
 			draw_string(font, Vector2(x, y), "按", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 			var cap := Rect2(x + 19, head.position.y + 4, 19, 18)
-			draw_rect(cap, Color(0.07, 0.05, 0.11))
+			draw_rect(cap, UiKit.WOOD)
 			draw_rect(cap, Color(1, 1, 1, 0.7), false, 1.0)
 			draw_string(font, Vector2(cap.position.x, y), str(key_number), HORIZONTAL_ALIGNMENT_CENTER, cap.size.x, 14, Color.WHITE)
 		else:
@@ -1264,7 +1264,7 @@ func _draw_tip() -> void:
 	var body_h := UiKit.draw_rich_lines(null, font, Vector2.ZERO, info.lines, text_w, TIP_FONT)
 	var tip_size := Vector2(TIP_W, TIP_PAD * 2.0 + title_h + 6.0 + body_h)
 	var box := tip_rect(get_global_mouse_position(), tip_size, get_viewport_rect().size)
-	_tip_layer.draw_rect(box, Color(0.04, 0.05, 0.08, 0.96))
+	_tip_layer.draw_rect(box, Color(UiKit.WOOD, 0.97))
 	_tip_layer.draw_rect(box, Color(info.color, 0.8), false, 1.5)
 	var inner := box.position + Vector2(TIP_PAD, TIP_PAD)
 	_tip_layer.draw_multiline_string(font, inner + Vector2(0, font.get_ascent(TIP_TITLE_FONT)), info.title, HORIZONTAL_ALIGNMENT_LEFT, text_w, TIP_TITLE_FONT, -1, info.color)

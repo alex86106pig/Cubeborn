@@ -374,7 +374,7 @@ func _fill_list() -> void:
 		var s: Variant = _stats(peer)
 		if s == null:
 			continue
-		var b := UiKit.button("%s · %s　%s" % [tag_of(peer), _class_name_of(peer), num(s.damage)], UiKit.BUTTON_M)
+		var b := UiKit.wood_button(UiKit.button("%s · %s　%s" % [tag_of(peer), _class_name_of(peer), num(s.damage)], UiKit.BUTTON_M))   # 字是玩家色：木頭底
 		b.custom_minimum_size.x = LIST_WIDTH
 		b.toggle_mode = true
 		b.set_pressed_no_signal(peer == shown_peer)

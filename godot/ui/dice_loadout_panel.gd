@@ -29,8 +29,8 @@ var _can_change := false
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.08, 0.11, 0.94)
-	box.border_color = Color(1, 1, 1, 0.16)
+	box.bg_color = Color(UiKit.WOOD, 0.94)
+	box.border_color = UiKit.WOOD_EDGE
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(10)
 	box.set_content_margin_all(18)

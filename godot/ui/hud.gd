@@ -95,7 +95,7 @@ var _floor_coins := 0               # 剛過關拿到的金幣：同一步的 fl
 var _pause := ColorRect.new()
 var _pause_title := UiKit.label("已暫停", UiKit.FONT_TITLE, Color.WHITE, 3)
 var _pause_hint := UiKit.label("按 Esc 繼續", UiKit.FONT_NOTE)
-var _pause_seed := UiKit.label("", UiKit.FONT_NOTE, Color(0.72, 0.75, 0.82))   # 這一局的種子（回報 bug 時對配置用）
+var _pause_seed := UiKit.label("", UiKit.FONT_NOTE, Color(0.82, 0.76, 0.66))   # 這一局的種子（回報 bug 時對配置用）
 var _quit_button := UiKit.button("離開遊戲")
 var _title_button := UiKit.button("回主選單")
 var test_panel := TestPanel.new()   # 武器測試場：左上的測試面板（在測試場、背包沒開才顯示，main.gd 接訊號）
@@ -384,7 +384,8 @@ func _init() -> void:
 	class_select.back_pressed.connect(class_select.close)
 	root.add_child(class_select)
 	root.add_child(settings_panel)
-	_build_overlay(_loading, Color(0.03, 0.03, 0.05, 1.0), [UiKit.label("準備中…", 28)])
+	main_menu.covers = [class_select, settings_panel]
+	_build_overlay(_loading, Color(0.055, 0.04, 0.027, 1.0), [UiKit.label("準備中…", 28)])
 	root.add_child(_loading)
 
 

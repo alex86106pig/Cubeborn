@@ -95,7 +95,7 @@ func _build(player: Player) -> void:
 		_special_slot = _add_slot("player.special", w.special.icon, "右鍵", -1, false)
 		_special_slot.set_mana_def(w.special)
 	_add_slot(Player.ROLL_CD, ROLL_ICON, "Shift", -1, false)
-	var divider := UiKit.rect(Color(DiceProps.PAPER, 0.6) if paper else Color(1, 1, 1, 0.25), Vector2(2, 48))
+	var divider := UiKit.rect(Color(DiceProps.PAPER, 0.6), Vector2(2, 48))
 	divider.size_flags_vertical = Control.SIZE_SHRINK_END
 	add_child(divider)
 	for i in ActiveSlots.SLOT_COUNT:
@@ -210,17 +210,13 @@ class Slot extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		if paper:   # 紙卡框（閃爍時框換成白 / 紅）+ 深色木頭底
-			var frame := DiceProps.paper_box(DiceProps.PAPER, DiceProps.PAPER_EDGE if _outline == UiKit.SLOT_OUTLINE else _outline, 2)
-			draw_style_box(frame, r.grow(2.0))
-			var wood := StyleBoxFlat.new()
-			wood.bg_color = WOOD
-			wood.set_corner_radius_all(4)
-			draw_style_box(wood, r.grow(-4.0))
-		else:
-			draw_rect(r.grow(2.0), _outline)
-			draw_rect(r, Color("0b0d14"))
-			draw_rect(r.grow(-3.0), UiKit.SLOT_BG)
+		# 紙卡框（閃爍時框換成白 / 紅）+ 深色木頭底；一般模式也一樣（2026-11-26 全部畫面統一桌遊風格）
+		var frame := DiceProps.paper_box(DiceProps.PAPER, DiceProps.PAPER_EDGE if _outline == UiKit.SLOT_OUTLINE else _outline, 2)
+		draw_style_box(frame, r.grow(2.0))
+		var wood := StyleBoxFlat.new()
+		wood.bg_color = WOOD
+		wood.set_corner_radius_all(4)
+		draw_style_box(wood, r.grow(-4.0))
 		if tex != null:   # 圖示被圖案包起來的地方是白底（切圖只去掉外圍的白），墊一塊跟骰面一樣的白
 			var card := StyleBoxFlat.new()
 			card.bg_color = Color(DiceTable.DIE_WHITE, icon.modulate.a)

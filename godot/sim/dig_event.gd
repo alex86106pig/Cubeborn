@@ -66,6 +66,8 @@ func can_dig(world: World, p: Player) -> bool:
 func can_exit(world: World, p: Player) -> bool:
 	if is_leaving():
 		return false
+	if world.dice != null and world.dice.phase == DiceRun.REWARD:   # 選獎勵時按 F 是選卡，不是出門（2026-11-26 在門口選獎勵按 F 直接進下一關）
+		return false
 	if not enabled(world):
 		return door_at(world, p) >= 0
 	return state == OPEN and p.pos.distance_to(point) <= EventDefs.DIG.range

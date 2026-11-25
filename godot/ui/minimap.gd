@@ -9,7 +9,7 @@ extends Control
 const VIEW := Vector2(260, 260)
 const MIN_SCALE := 1.6          # 每單位至少幾個像素：地圖太大就不整張塞進框，改成跟著自己
 const REVEAL_INTERVAL := 0.2    # 幾秒更新一次走過的範圍
-const FRAME_BG := Color(0.03, 0.04, 0.07, 0.6)
+const FRAME_BG := Color(UiKit.WOOD, 0.7)
 const FRAME_LINE := Color(1, 1, 1, 0.25)
 const FLOOR := Color(0.42, 0.44, 0.48, 0.85)
 const SOLID := Color(0.12, 0.12, 0.14, 0.9)

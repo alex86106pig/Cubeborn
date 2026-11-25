@@ -35,6 +35,7 @@ var test_panel: Control         # 武器測試場的測試面板：點在面板�
 var dice_loadout: Control       # 骰子模式的骰子與武器面板：點在面板上不普攻
 var interact_list: InteractList # 按得到 F 的東西有兩個以上時：滾輪 / 上下鍵切換，按 F 時送選中的那個（InputCmd.OP_INTERACT）
 var _interact_was := false      # 上一筆輸入有沒有按著 F（剛按下那一筆才帶 OP_INTERACT）
+var _interact_eaten := false    # 這一下 F 被骰子畫面用掉了（選獎勵）：放開之前不算互動，不然同一下又去開門
 var _inv_ops: Array = []        # 背包介面送出的操作，下一筆輸入帶走
 
 var _latched := 0               # 兩次模擬步之間按過的按鈕，步驟執行後才清除
@@ -71,6 +72,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if dice_panel != null and dice_panel.handle_key(event):
+		if event.is_action_pressed(&"interact"):
+			_interact_eaten = true
 		get_viewport().set_input_as_handled()
 		return
 	if _interact_cycle(event):
@@ -205,7 +208,10 @@ func build_cmd(tick: int) -> InputCmd:
 		if _auto_special_steps % roundi(AUTO_SPECIAL_INTERVAL / Config.FIXED_DT) == 0:
 			cmd.buttons |= InputCmd.BTN_SPECIAL
 		_auto_special_steps += 1
-	var interact := auto_interact or Input.is_action_pressed(&"interact")
+	var held := Input.is_action_pressed(&"interact")
+	if not held:
+		_interact_eaten = false
+	var interact := auto_interact or (held and not _interact_eaten)
 	if interact:
 		cmd.buttons |= InputCmd.BTN_INTERACT
 		if not _interact_was and interact_list != null and interact_list.selected_id != 0:

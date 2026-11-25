@@ -57,8 +57,8 @@ var _merged := false       # 現在的背包模式（main.gd 設，袋子分頁�
 
 func _init() -> void:
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.04, 0.05, 0.09, 0.88)
-	bg.border_color = Color(1, 1, 1, 0.2)
+	bg.bg_color = Color(UiKit.WOOD, 0.9)
+	bg.border_color = UiKit.WOOD_EDGE
 	bg.set_border_width_all(2)
 	bg.set_corner_radius_all(8)
 	bg.set_content_margin_all(10)
@@ -207,6 +207,7 @@ static func _flow() -> HFlowContainer:
 
 
 static func _rarity_color(b: Button, rarity: StringName) -> void:
+	UiKit.wood_button(b)   # 稀有度色的字（白、綠、藍…）放在卡紙上看不清楚
 	b.add_theme_color_override(&"font_color", ItemDefs.RARITIES[rarity].color)
 	b.add_theme_color_override(&"font_hover_color", ItemDefs.RARITIES[rarity].color)
 
@@ -334,6 +335,7 @@ func _build_enemy_page() -> void:
 		for id: StringName in g[1]:
 			var b := UiKit.button(EnemyDefs.def_of(id).get("name", String(id)), UiKit.BUTTON_S)
 			if EnemyDefs.is_boss(id):
+				UiKit.wood_button(b)
 				b.add_theme_color_override(&"font_color", UiKit.BOSS_NAME_ENRAGED)
 			b.pressed.connect(func() -> void: enemy_requested.emit(id, enemy_rarity, enemy_count))
 			f.add_child(b)
@@ -394,6 +396,7 @@ func _fill_bag_page() -> void:
 		for kind: StringName in BagDefs.BAGS:
 			var b := UiKit.button(BagDefs.bag_name({"kind": kind, "tier": tier}), UiKit.BUTTON_S)
 			if BagDefs.TIERS[tier].has("curse_desc"):
+				UiKit.wood_button(b)
 				b.add_theme_color_override(&"font_color", UiKit.ALERT)
 			b.pressed.connect(func() -> void: bag_requested.emit(kind, tier))
 			f.add_child(b)

@@ -21,7 +21,7 @@ var _dark_box: StyleBoxFlat
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(10 / 255.0, 12 / 255.0, 20 / 255.0, 0.82)
+	box.bg_color = Color(UiKit.WOOD, 0.9)
 	box.border_color = Color(UiKit.GOLD, 0.7)
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(6)

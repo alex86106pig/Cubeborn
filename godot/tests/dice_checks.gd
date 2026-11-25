@@ -451,6 +451,22 @@ static func check_dice_growth() -> String:
 	w.dice.door_reward(w, &"relic")
 	if w.dice.phase != DiceRun.REWARD or s.offers.size() != DiceDefs.REWARD_CHOICES or not w.dice.door_pick:
 		return "遺物門應給一次 %d 選 1：%s、%d 個" % [DiceDefs.REWARD_CHOICES, w.dice.phase, s.offers.size()]
+	# 選獎勵時站在小關的門前按 F 是選卡，不能出門（2026-11-26 在門口選獎勵按 F 直接進下一關）；測試場沒有門，借擺一扇
+	var pd := _player(w)
+	var keep_pos := pd.pos
+	var keep_map := w.map
+	w.map = w.map.duplicate(true)   # 地圖是唯讀的常數，改複本
+	w.map["dig_event"] = false
+	w.map["stage_doors"] = [{"reach": Vector2(3, 3)}]
+	pd.pos = MapDefs.to_world(w.map, w.map.stage_doors[0].reach)
+	var blocked := not w.event.can_exit(w, pd)
+	w.dice.phase = DiceRun.EXPLORE
+	var opens := w.event.can_exit(w, pd)
+	w.dice.phase = DiceRun.REWARD
+	w.map = keep_map
+	pd.pos = keep_pos
+	if not blocked or not opens:
+		return "選獎勵時站在門前不能出門、逛地圖時可以：選獎勵時能出 %s、逛地圖時能出 %s" % [not blocked, opens]
 	_run(w, _op_cmd([InputCmd.OP_DICE_REWARD, _simple_pick(s)]), 1)
 	w.dice.door_reward(w, &"dice")
 	var ed := _spawn(w, &"grunt", _player(w).pos + Vector2(8, 0))
@@ -1081,6 +1097,11 @@ static func check_dice_show() -> String:
 		if table.suspense_candidate() != -1:
 			err = "最後一顆只是慢慢滑（0.6、不翻）不該放慢"
 		table._dice[5].linear_velocity = Vector3(4.0, 0.0, 0.0)
+	if err == "":   # 其他的平躺著還在滑：面已經定了，照樣放慢最後一顆（2026-11-26：等它們連滑都停，最後一顆已經快停了）
+		table._dice[2].linear_velocity = Vector3(1.5, 0.0, 0.0)
+		if table.suspense_candidate() != 5:
+			err = "其他的平躺著還在滑（面定了）也該放慢第 6 顆，得到 %d" % table.suspense_candidate()
+		table._dice[2].linear_velocity = Vector3.ZERO
 	if err == "":
 		var home: Vector3 = table._camera.position
 		table.state = DiceTable.State.ROLLING
@@ -1099,6 +1120,9 @@ static func check_dice_show() -> String:
 		var v: float = table._dice[5].linear_velocity.length()
 		if not is_equal_approx(g, DiceTable.GRAVITY * DiceDefs.SUSPENSE_SLOW * DiceDefs.SUSPENSE_SLOW) or absf(v - 4.0 * DiceDefs.SUSPENSE_SLOW) > 0.05 or calls != [true]:
 			err = "放慢：重力 %.2f、速度 %.2f（應 %.2f、%.2f）、訊號 %s" % [g, v, DiceTable.GRAVITY * DiceDefs.SUSPENSE_SLOW * DiceDefs.SUSPENSE_SLOW, 4.0 * DiceDefs.SUSPENSE_SLOW, calls]
+		var d5: RigidBody3D = table._dice[5]
+		if err == "" and (not is_equal_approx(d5.angular_damp, DiceTable.damp_ang * DiceDefs.SUSPENSE_SLOW) or not is_equal_approx(d5.linear_damp, DiceTable.damp_lin * DiceDefs.SUSPENSE_SLOW) or d5.can_sleep):
+			err = "放慢時阻尼照倍速縮、不能睡（不然慢動作裡停得特別快）：角 %.3f 線 %.3f 能睡 %s" % [d5.angular_damp, d5.linear_damp, d5.can_sleep]
 		for f in 20:
 			await (Engine.get_main_loop() as SceneTree).physics_frame
 		var near := table._camera.position.distance_to(table._dice[5].position)
@@ -1115,6 +1139,8 @@ static func check_dice_show() -> String:
 			err = "醞釀時：已中的第 1 顆應金光（%s）、無關的第 3 顆淡 %.2f、擋住的第 5 顆透明 %.2f、已中的不淡：%s" % [m0.emission_enabled, DiceDefs.SUSPENSE_FADE_OTHER, DiceDefs.SUSPENSE_FADE_BLOCK, fades]
 		table._end_suspense()
 		g = PhysicsServer3D.area_get_param(space, PhysicsServer3D.AREA_PARAM_GRAVITY)
+		if err == "" and (not is_equal_approx(table._dice[5].angular_damp, DiceTable.damp_ang) or not table._dice[5].can_sleep):
+			err = "不再放慢應恢復阻尼 %.2f、能睡：%.3f %s" % [DiceTable.damp_ang, table._dice[5].angular_damp, table._dice[5].can_sleep]
 		if err == "" and (not is_equal_approx(g, DiceTable.GRAVITY) or calls != [true]):
 			err = "不再放慢應恢復重力 %.1f、鏡頭還盯著（等揭曉）：重力 %.2f、訊號 %s" % [DiceTable.GRAVITY, g, calls]
 		table.state = DiceTable.State.SETTLED
@@ -1126,6 +1152,15 @@ static func check_dice_show() -> String:
 			await (Engine.get_main_loop() as SceneTree).physics_frame
 		if err == "" and (table.holding() or calls != [true, false] or table._dice_fade(2) != 0.0 or m0.emission_enabled):
 			err = "揭曉完應拉回、送 suspense_changed(false)、骰子恢復：%s %s 淡 %.2f 金光 %s" % [table.holding(), calls, table._dice_fade(2), m0.emission_enabled]
+	if err == "":   # 剛開始醞釀那顆就停了（鏡頭還沒推到）：整個取消，不推近一顆停住的骰子（YangHsu 2026-11-26：停了才放大跟慢動作）
+		table.state = DiceTable.State.ROLLING
+		table._suspense_t = 0.0
+		table._begin_suspense(5)
+		table._dice[5].linear_velocity = Vector3.ZERO
+		table._dice[5].angular_velocity = Vector3.ZERO
+		table._update_suspense(DiceDefs.SUSPENSE_MIN_LIVE / 3.0)
+		if table.focus_point() != null or table._suspense_die != -1 or table._slow != 1.0 or calls != [true, false, true, false]:
+			err = "醞釀開始 %.1f 秒內那顆就停了應整個取消：鏡頭 %s、醞釀 %d、倍速 %.2f、訊號 %s" % [DiceDefs.SUSPENSE_MIN_LIVE, table.focus_point(), table._suspense_die, table._slow, calls]
 	table.queue_free()
 	if err != "":
 		return err
