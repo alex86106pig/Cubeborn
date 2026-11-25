@@ -535,6 +535,8 @@ func _input(event: InputEvent) -> void:
 	if _pause_nav == null:
 		return
 	var vp := get_viewport()
+	if _menu_covered():
+		return
 	if _pause.visible:
 		if net_panel.mode == &"single" and _pause_nav.handle(event, MenuNav.buttons_in(_pause), vp):
 			vp.set_input_as_handled()
@@ -543,12 +545,18 @@ func _input(event: InputEvent) -> void:
 			vp.set_input_as_handled()
 
 
+# 選角（含連線大廳）、設定頁蓋在暫停 / 結算畫面上面：底下的框收起、不收鍵盤（框是 top_level，被蓋住也照樣畫在最上面；2026-11-26 大廳中間留著暫停畫面的金框）
+func _menu_covered() -> bool:
+	return class_select.visible or settings_panel.visible
+
+
 func _update_menu_nav() -> void:
-	if _pause.visible:
+	var covered := _menu_covered()
+	if _pause.visible and not covered and net_panel.mode == &"single":   # 連線時暫停畫面只能用滑鼠（WASD 要走路），不畫框
 		_pause_nav.refresh(MenuNav.buttons_in(_pause))
 	else:
 		_pause_nav.hide()
-	if _game_over.visible and not _pause.visible:
+	if _game_over.visible and not _pause.visible and not covered:
 		_result_nav.refresh(MenuNav.buttons_in(_game_over))
 	else:
 		_result_nav.hide()

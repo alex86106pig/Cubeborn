@@ -24,6 +24,7 @@ const ART_PAPER := Color("e2d4b4")   # 卡上放圖那一塊（比卡紙深一�
 const ART_EDGE := Color("c9b48c")
 const CHIP_BG := Color("5b3f8f")     # 擲骰、刻面的按鈕做成籌碼（跟重擲券同一種紫）
 const CHIP_RIM := Color("d8c8f0")
+const CURSOR_COLOR := Color("6fd0ff")   # 刻面畫面的鍵盤游標（金色是空白面、白色貼著骰面看不出來）
 const FLAT_SIDE := 46.0       # 獎勵畫面骰子底下攤平的 6 面：每個小方塊多大（字 = 邊長 × 0.36 = 16，預熱過的字級；3 格寬 146 < 骰子間距約 157）
 const FLAT_GAP := 4.0
 const CARVE_DIE := 64.0          # 刻面時每一面的大小（6 顆 × 6 面）
@@ -75,6 +76,8 @@ var _carve_hint := UiKit.label("", UiKit.FONT_NOTE, Color(1, 1, 1, 0.75))
 var _carve_views: Array[DieView] = []   # 6 顆 × 6 面，index = 第幾顆 × 6 + 第幾面
 var _carve_skill := -1            # 刻技能面：本機選了第幾個候選（還沒選 = -1，面不能點）
 var _carve_key := {}
+var _carve_cursor := 0            # 鍵盤（YangHsu 2026-11-26：刻面也能用 WASD 換格）：游標在第幾面（第幾顆 × 6 + 第幾面）
+var _carve_on_skills := false     # 刻技能面：游標在上面那排招式（A / D 換招，S 或 F 下到骰面）
 var _status := UiKit.label("", UiKit.FONT_NOTE, Color(1, 1, 1, 0.9))
 var _dice: Array[DieView] = []
 
@@ -1047,16 +1050,24 @@ func _show_carve(s: DiceRun.Seat, me: Player) -> void:
 					b.icon = FaceIcons.texture(id)
 					b.expand_icon = true
 					b.add_theme_constant_override(&"icon_max_width", 36)
-				b.pressed.connect(func() -> void: _carve_skill = k)
+				b.pressed.connect(func() -> void:
+					_carve_skill = k
+					_carve_on_skills = false)   # 滑鼠選了招：鍵盤接著在骰面上
 				_carve_skills.add_child(b)
+		_carve_on_skills = skill_kind
+		_carve_cursor = 0
+		for i in DiceDefs.DICE_COUNT * DiceDefs.FACES:   # 游標從第一個空白面開始（建議刻在空白面）
+			if (s.pool[i / DiceDefs.FACES] as Array)[i % DiceDefs.FACES] == DiceDefs.BLANK:
+				_carve_cursor = i
+				break
 	_carve_skills.visible = skill_kind
 	for k in _carve_skills.get_child_count():
 		(_carve_skills.get_child(k) as Button).set_pressed_no_signal(k == _carve_skill)
 	var ready := not skill_kind or _carve_skill >= 0
 	if skill_kind:
-		_carve_title.text = "刻技能面：先選一招，再點要刻的那一面"
+		_carve_title.text = "刻技能面：先選一招（A / D），再選要刻的那一面（WASD、F 刻上去）"
 	else:
-		_carve_title.text = "刻效果面：%s　·　點要刻的那一面" % DiceDefs.effect_text(s.carve.face, 1)
+		_carve_title.text = "刻效果面：%s　·　選要刻的那一面（WASD、F 刻上去）" % DiceDefs.effect_text(s.carve.face, 1)
 	_carve_hint.text = _teach(&"dice_carve", "金框是空白面（建議刻在這裡）；也可以蓋掉其他面") if ready else ""
 	_carve_rows.modulate.a = 1.0 if ready else 0.4   # 還沒選招：面變暗（點不了）
 	for d in DiceDefs.DICE_COUNT:
@@ -1064,6 +1075,36 @@ func _show_carve(s: DiceRun.Seat, me: Player) -> void:
 		for f in DiceDefs.FACES:
 			var face: StringName = die[f]
 			_carve_views[d * DiceDefs.FACES + f].show_face(face, me.weapon_id, face == DiceDefs.BLANK, ready)
+	for i in _carve_views.size():
+		_carve_views[i].set_cursor(ready and not _carve_on_skills and i == _carve_cursor)
+
+
+# 刻面畫面的鍵盤：招式那排 A / D 換招、S 或 F 下到骰面；骰面 WASD 換格（第一排按 W 回到招式）、F 刻上去
+func _carve_keyboard(event: InputEvent) -> bool:
+	var dir := MenuNav.dir_of(event)
+	var n := _carve_skills.get_child_count()
+	if _carve_skills.visible and _carve_on_skills:
+		if dir.x != 0 and n > 0:
+			_carve_skill = clampi(_carve_skill + dir.x, 0, n - 1) if _carve_skill >= 0 else (0 if dir.x > 0 else n - 1)
+			return true
+		if (dir.y > 0 or MenuNav.is_confirm(event)) and _carve_skill >= 0:
+			_carve_on_skills = false
+			return true
+		return dir != Vector2i.ZERO or MenuNav.is_confirm(event)
+	var d := _carve_cursor / DiceDefs.FACES
+	var f := _carve_cursor % DiceDefs.FACES
+	if dir != Vector2i.ZERO:
+		if dir.y < 0 and d == 0 and _carve_skills.visible:
+			_carve_on_skills = true
+		else:
+			_carve_cursor = clampi(d + dir.y, 0, DiceDefs.DICE_COUNT - 1) * DiceDefs.FACES + clampi(f + dir.x, 0, DiceDefs.FACES - 1)
+		return true
+	if MenuNav.is_confirm(event):
+		if not _carve_skills.visible or _carve_skill >= 0:
+			_carve_views[_carve_cursor].bounce()
+			_on_carve_face(_carve_cursor)
+		return true
+	return false
 
 
 func _on_carve_face(index: int) -> void:
@@ -1085,6 +1126,8 @@ func handle_key(event: InputEvent) -> bool:
 		return false
 	if not _overlay.visible:   # 逛地圖、戰鬥、清場：鍵盤照常（R 留給重新開始）
 		return false
+	if phase == DiceRun.REWARD and _carve_box.visible:
+		return _carve_keyboard(event)
 	if phase == DiceRun.REWARD:
 		for i in DiceDefs.REWARD_CHOICES:
 			if event.is_action_pressed(StringName("slot_%d" % (i + 1))):
@@ -1146,6 +1189,7 @@ class DieView extends Control:
 	var kind: StringName = &"blank"
 	var locked := false
 	var clickable := false
+	var cursor := false   # 鍵盤游標在這一面（刻面畫面；粗的淺藍框、放大一點，跟空白面的金框分得開；白框貼著白骰面看不出來）
 	var side := DIE_SIZE
 	var _tween: Tween
 
@@ -1166,6 +1210,12 @@ class DieView extends Control:
 		clickable = p_clickable
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
 		queue_redraw()
+
+	func set_cursor(on: bool) -> void:
+		if on != cursor:
+			cursor = on
+			scale = Vector2.ONE * (1.12 if on else 1.0)
+			queue_redraw()
 
 	func bounce() -> void:
 		if _tween:
@@ -1191,6 +1241,9 @@ class DieView extends Control:
 		box.shadow_color = Color(0, 0, 0, 0.45)
 		box.shadow_size = 6
 		draw_style_box(box, r)
+		if cursor:
+			draw_rect(r.grow(5.0), Color(0, 0, 0, 0.6), false, 8.0)
+			draw_rect(r.grow(5.0), CURSOR_COLOR, false, 4.0)
 		if face == DiceDefs.BLANK:
 			return
 		var ink := Color(0.08, 0.06, 0.04) if kind != &"grey" else Color(0.18, 0.17, 0.2)

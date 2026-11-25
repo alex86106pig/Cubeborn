@@ -535,6 +535,41 @@ static func check_dice_panels() -> String:
 			need = dp._carve_box.get_combined_minimum_size()
 			if not dp._carve_box.visible or need.x > room.x or need.y > room.y:
 				err = "刻面畫面 %s（顯示 %s）超出介面最大檔 %s" % [need, dp._carve_box.visible, room]
+		if err == "":   # 刻面的鍵盤（YangHsu 2026-11-26）：招式那排 A / D 選招、S 下到骰面；骰面 WASD 換格（第一排 W 回招式）、F 刻上去
+			var key := func(code: Key) -> InputEventKey:
+				var k := InputEventKey.new()
+				k.physical_keycode = code
+				k.keycode = code
+				k.pressed = true
+				return k
+			var ops: Array = []
+			var grab := func(op: Array) -> void: ops.append(op)
+			dp.op_requested.connect(grab)
+			var blank := -1
+			for i in DiceDefs.DICE_COUNT * DiceDefs.FACES:
+				if blank < 0 and (s.pool[i / DiceDefs.FACES] as Array)[i % DiceDefs.FACES] == DiceDefs.BLANK:
+					blank = i
+			var took_f: bool = dp.handle_key(key.call(KEY_F))
+			if not took_f or not ops.is_empty() or not dp._carve_on_skills:
+				err = "刻技能面一開始游標在招式那排、還沒選招按 F 不刻（要收下 F，不送去開門）：收 %s、送 %s" % [took_f, ops]
+			dp.handle_key(key.call(KEY_D))
+			dp.handle_key(key.call(KEY_D))
+			dp.handle_key(key.call(KEY_S))
+			if err == "" and (dp._carve_skill != 1 or dp._carve_on_skills or dp._carve_cursor != maxi(blank, 0)):
+				err = "招式那排按 D 兩下選第 2 招、S 下到骰面、游標在第一個空白面 %d：選 %d、在招式 %s、游標 %d" % [blank, dp._carve_skill, dp._carve_on_skills, dp._carve_cursor]
+			dp._carve_cursor = 0
+			dp.handle_key(key.call(KEY_S))
+			dp.handle_key(key.call(KEY_D))
+			if err == "" and dp._carve_cursor != DiceDefs.FACES + 1:
+				err = "骰面按 S、D 應換到第 2 顆第 2 面：%d" % dp._carve_cursor
+			dp.handle_key(key.call(KEY_F))
+			if err == "" and ops != [[InputCmd.OP_DICE_CARVE, 1, 1, 1]]:
+				err = "骰面按 F 應刻上去（第 2 顆第 2 面、第 2 招）：%s" % [ops]
+			dp._carve_cursor = 2
+			dp.handle_key(key.call(KEY_W))
+			if err == "" and not dp._carve_on_skills:
+				err = "骰面第一排按 W 應回到招式那排"
+			dp.op_requested.disconnect(grab)
 		if err == "":   # 物理擲骰的擲骰畫面：桌子、力道條、四個按鈕、結果與效果
 			s.carve = {}
 			w.dice.phase = DiceRun.EXPLORE

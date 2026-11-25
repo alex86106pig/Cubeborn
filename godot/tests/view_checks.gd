@@ -381,8 +381,15 @@ static func _check_menu_keys(hud: Variant) -> String:
 	cs.handle_key(_key(KEY_ESCAPE))
 	if cs.visible:
 		return "選角按 Esc 應返回（關掉選角畫面）"
-	# 暫停畫面
+	# 暫停畫面（單機；前面的子檢查會把連線面板留在連線中的狀態）
+	var keep_mode: StringName = hud.net_panel.mode
+	hud.net_panel.mode = &"playing"
 	hud.show_menu(true)
+	hud._update_menu_nav()
+	if hud._pause_nav.frame.visible:
+		hud.net_panel.mode = keep_mode
+		return "連線時暫停畫面只能用滑鼠（WASD 要走路），不該畫框"
+	hud.net_panel.mode = &"single"
 	await (Engine.get_main_loop() as SceneTree).process_frame
 	var pause_items := MenuNav.buttons_in(hud._pause)
 	hud._update_menu_nav()
@@ -390,8 +397,15 @@ static func _check_menu_keys(hud: Variant) -> String:
 	hud._pause_nav.handle(_key(KEY_S), pause_items, vp)
 	if first < 0 or hud._pause_nav.sel == first or not hud._pause_nav.frame.visible:
 		return "暫停畫面應有框框、按 S 換下一個：%d → %d" % [first, hud._pause_nav.sel]
+	hud.class_select.visible = true   # 連線大廳（選角）蓋在暫停畫面上：底下的框收起（2026-11-26 大廳中間留著暫停畫面的金框）
+	hud._update_menu_nav()
+	var covered_frame: bool = hud._pause_nav.frame.visible
+	hud.class_select.visible = false
+	if covered_frame:
+		return "選角（連線大廳）蓋在暫停畫面上時，暫停畫面的框應收起"
 	hud.show_menu(false)
 	hud._update_menu_nav()
+	hud.net_panel.mode = keep_mode
 	if hud._pause_nav.frame.visible:
 		return "暫停畫面關掉後框框應收起來"
 	return ""
