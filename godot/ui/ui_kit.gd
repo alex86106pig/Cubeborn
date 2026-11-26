@@ -29,6 +29,9 @@ const PAPER_DOWN := Color("d9c7a2")           # 卡紙按下去
 const PAPER_EDGE := Color("7a5a38")
 const INK := Color("3a2a1a")                  # 卡紙上的字
 const INK_SUB := Color("6b4a2a")
+const PAPER_PICKED := Color("f4cf6e")       # 選中的卡紙（切換按鈕按下：選角的職業與難度、頁籤）：金色，一眼分得出選了哪個
+const PICKED_EDGE := Color("9a6514")
+const PICKED_BORDER := 4                      # 選中的框比平常（2）粗
 const SLOT_BG := Color(WOOD, 0.88)
 const SLOT_OUTLINE := Color(WOOD_EDGE, 0.55)
 const DENY := Color("ff4040")
@@ -58,7 +61,7 @@ const ITEM_TEXT_CELL := 40.0                # 格子這麼大以上才寫名稱�
 const BUTTON_CARD := {"size": Vector2(440, 230), "font": 24}   # 卡片：遺物的 N 選 1（RelicPanel；3 張約 1344 寬）
 # 按鈕是卡紙：[底色, 邊, 字]（2026-11-26 桌遊風格；原本深藍半透明）
 const BUTTON_BG := {&"normal": [PAPER, PAPER_EDGE, INK], &"hover": [PAPER_LIT, GOLD, INK],
-	&"pressed": [PAPER_DOWN, PAPER_EDGE, INK], &"disabled": [Color(PAPER, 0.45), Color(PAPER_EDGE, 0.5), Color(INK, 0.45)]}
+	&"pressed": [PAPER_PICKED, PICKED_EDGE, INK], &"disabled": [Color(PAPER, 0.45), Color(PAPER_EDGE, 0.5), Color(INK, 0.45)]}
 const BUTTON_FONT_STATES := {&"normal": &"font_color", &"hover": &"font_hover_color", &"pressed": &"font_pressed_color", &"disabled": &"font_disabled_color"}
 
 
@@ -84,7 +87,7 @@ static func button(text: String, kind: Dictionary = BUTTON_L) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	for state: StringName in BUTTON_BG:
 		var look: Array = BUTTON_BG[state]
-		var box := paper_box(look[0], look[1], 2)
+		var box := paper_box(look[0], look[1], PICKED_BORDER if state == &"pressed" else 2)
 		box.set_content_margin_all(8)
 		if state == &"disabled" or state == &"pressed":
 			box.shadow_size = 0
@@ -98,9 +101,9 @@ static func button(text: String, kind: Dictionary = BUTTON_L) -> Button:
 
 # 木頭按鈕：字要上色的（稀有度、玩家色）淺色字放在卡紙上看不清楚，改成木頭底、白字
 static func wood_button(b: Button) -> Button:
-	var looks := {&"normal": [Color(WOOD, 0.92), WOOD_EDGE], &"hover": [WOOD_LIT, GOLD], &"pressed": [WOOD_LIT, WOOD_EDGE], &"disabled": [Color(WOOD, 0.5), Color(WOOD_EDGE, 0.4)]}
+	var looks := {&"normal": [Color(WOOD, 0.92), WOOD_EDGE], &"hover": [WOOD_LIT, GOLD], &"pressed": [WOOD_LIT, GOLD], &"disabled": [Color(WOOD, 0.5), Color(WOOD_EDGE, 0.4)]}
 	for state: StringName in looks:
-		var box := wood_box(1.0, looks[state][1])
+		var box := wood_box(1.0, looks[state][1], PICKED_BORDER if state == &"pressed" else 2)
 		box.bg_color = looks[state][0]
 		box.set_content_margin_all(8)
 		b.add_theme_stylebox_override(state, box)

@@ -411,14 +411,20 @@ func _build_stage() -> Control:
 	_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wrap.add_child(_stage)
 	wrap.add_child(_tag_layer)
+	var frame := Panel.new()   # 舞台外框：銅棕邊（3D 畫面本身沒有邊，跟旁邊的木頭面板接不起來）
+	var edge := UiKit.wood_box(0.0)
+	edge.set_corner_radius_all(4)
+	frame.add_theme_stylebox_override(&"panel", edge)
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(frame)
 	return wrap
 
 
 func _build_info() -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = INFO_SIZE
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL_BG
+	var style := UiKit.wood_box(PANEL_BG.a)   # 銅棕邊，跟其他木頭面板一樣
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(INFO_PAD)
 	panel.add_theme_stylebox_override(&"panel", style)

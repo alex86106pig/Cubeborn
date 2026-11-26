@@ -607,6 +607,10 @@ static func _check_main_menu(hud: Variant) -> String:
 	var cs_panel := ClassSelect.PANEL_BG
 	if nb.bg_color != UiKit.PAPER or (menu.single_button as Button).get_theme_color(&"font_color") != UiKit.INK or cs_panel.b > cs_panel.r or UiKit.MENU_DIM.b > UiKit.MENU_DIM.r:
 		return "按鈕應是卡紙底（%s）、墨色字，選角面板與壓黑是暖色（不是深藍）：按鈕 %s、選角 %s、壓黑 %s" % [UiKit.PAPER, nb.bg_color, cs_panel, UiKit.MENU_DIM]
+	# 選中（切換按鈕按下：選角的職業與難度、頁籤）要一眼分得出來：金色卡紙、粗框（YangHsu 2026-11-26：原本只比平常深一點，看不出選了哪個職業）
+	var pb := (menu.single_button as Button).get_theme_stylebox(&"pressed") as StyleBoxFlat
+	if pb.bg_color != UiKit.PAPER_PICKED or pb.border_width_left < 4 or pb.bg_color.b > nb.bg_color.b - 0.2:
+		return "選中的按鈕應是金色卡紙（%s）、框至少 4：%s、框 %d" % [UiKit.PAPER_PICKED, pb.bg_color, pb.border_width_left]
 	for b: Button in [menu.single_button, menu.multi_button, menu.weapon_test_button, menu.anim_viewer_button]:
 		if not _shown(b, menu):
 			return "主選單首頁應看得到「%s」" % b.text
