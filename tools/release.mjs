@@ -132,14 +132,18 @@ function runChecks() {
     const errs = `${chk.err || ''}\n${chk.out}`.split('\n').filter(l => /ERROR|Error/.test(l)).slice(-15).join('\n');
     console.log(`✘ check.gd 沒有跑完（沒有印出「N / N 通過」，多半是腳本編譯失敗）\n${errs}`);
     // 程序自己中途結束時（2026-11-25 M5 一次：143 項過之後斷掉，當時沒記到怎麼結束的）：退出碼 / 訊號、當掉訊息、斷在哪一項之後
-    console.log(`    結束方式：退出碼 ${chk.status}${chk.signal ? `、訊號 ${chk.signal}` : ''}`);
+    // 同一份也補寫到 check_last.log 最後（2026-11-26 又斷一次在第 143 項後，只看了畫面最後一行，結束方式沒留下來）
+    const report = [`✘ check.gd 沒有跑完：退出碼 ${chk.status}${chk.signal ? `、訊號 ${chk.signal}` : ''}`];
     const crash = (chk.err || '').split('\n').filter(l => /crash|signal|SIGSEGV|SIGABRT|Abort|backtrace/i.test(l)).slice(0, 20).join('\n');
-    if (crash) console.log(`    當掉訊息：\n${crash}`);
+    if (crash) report.push(`當掉訊息：\n${crash}`);
+    report.push(`stderr 最後 30 行：\n${(chk.err || '').trim().split('\n').slice(-30).join('\n')}`);
     const logPath = join(GODOT_DIR, 'tests', 'check_last.log');
     if (existsSync(logPath)) {
       const done = readFileSync(logPath, 'utf8').split('\n').filter(l => /^[✔✘] /.test(l));
-      if (done.length) console.log(`    跑完 ${done.length} 項，最後一項：${done[done.length - 1].slice(0, 80)}…（下一項就是斷掉的那項）`);
+      if (done.length) report.push(`跑完 ${done.length} 項，最後一項：${done[done.length - 1].slice(0, 80)}…（下一項就是斷掉的那項）`);
+      writeFileSync(logPath, readFileSync(logPath, 'utf8') + '\n' + report.join('\n') + '\n');
     }
+    console.log(report.map(l => '    ' + l).join('\n'));
     return false;
   }
   if (!chk.ok && !chk.out.includes('通過')) console.log((chk.err || '').split('\n').slice(-15).join('\n'));

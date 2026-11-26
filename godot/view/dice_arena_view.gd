@@ -1,7 +1,7 @@
 # 骰子模式的場上標示（畫面層；docs/系統說明.md §55「霧牆」「怪群難度」）：
 #   戰場霧牆：照 World.dice 的 arena_center / arena_radius 畫一圈半透明的霧，下面濃、往上淡、繞著圈慢慢流動；開打時淡入、打完淡出
 #     （碰撞：出不去、圈外的怪不會發現，在模擬層 DiceRun）
-#   怪群難度：逛地圖時每群還沒醒的怪頭上立一張遭遇卡「一般 ×3 / 菁英 ×4」（幾隻活著）、Boss 標「Boss」，離自己 TAG_RANGE 內才標
+#   怪群難度：逛地圖時每群還沒醒的怪頭上立一張遭遇卡「一般 ×3 / 菁英 ×4」（幾隻活著；有會叫手下的多寫「・會召喚」）、Boss 標「Boss」，離自己 TAG_RANGE 內才標
 #     （桌邊配件，對比頁方案 1：紙色卡片、框色照難度）
 class_name DiceArenaView
 extends Node3D
@@ -15,7 +15,7 @@ const TAG_PAPER := Color("efe4cc")
 const TAG_INK := Color("3a2a1a")
 const TAG_PAD := Vector2(0.45, 0.3)   # 卡片比字多出來的邊（左右、上下各一半）
 const TAG_BORDER := 0.09
-const TAG_WARM := "一般菁英Boss ×0123456789"
+const TAG_WARM := "一般菁英Boss ×0123456789・會召喚"
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -122,14 +122,16 @@ func _sync_tags(world: World, dice: DiceRun, me: Player) -> void:
 				continue
 			var alive := 0
 			var elite := false
+			var summons := false
 			for id: int in pk.ids:
 				var e := world.entities.get(id) as Enemy
 				if e != null and not e.is_dead:
 					alive += 1
 					elite = elite or e.rarity != MonsterRarityDefs.NORMAL
+					summons = summons or calls_more(e)
 			if alive == 0 or (me != null and me.pos.distance_squared_to(pk.center) > r2):
 				continue
-			_put_tag(n, pk.center, &"elite" if elite else &"normal", alive)
+			_put_tag(n, pk.center, &"elite" if elite else &"normal", alive, summons)
 			n += 1
 		var boss := world.entities.get(world.boss_id) as Enemy
 		if boss != null and not boss.is_dead and (me == null or me.pos.distance_squared_to(boss.pos) <= r2):
@@ -139,7 +141,12 @@ func _sync_tags(world: World, dice: DiceRun, me: Player) -> void:
 		_tags[i].visible = false
 
 
-func _put_tag(i: int, at: Vector2, tier: StringName, count: int) -> void:
+# 打起來會叫出更多怪：召喚詞條、蟲巢孵蟲、產卵（遭遇卡多寫「・會召喚」；試玩 2026-11-26：標「菁英 ×6」開打後有 10 隻以上）
+static func calls_more(e: Enemy) -> bool:
+	return e.has_affix(&"summoner") or e.def.has("hatch") or e.def.has("eggs")
+
+
+func _put_tag(i: int, at: Vector2, tier: StringName, count: int, summons := false) -> void:
 	if i >= _tags.size():
 		var t := Label3D.new()
 		t.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -166,7 +173,7 @@ func _put_tag(i: int, at: Vector2, tier: StringName, count: int) -> void:
 		add_child(t)
 		_tags.append(t)
 	var tag := _tags[i]
-	var text: String = ("%s ×%d" % [DiceDefs.FIGHT_TIERS[tier].name, count]) if tier != &"boss" else "Boss"
+	var text: String = ("%s ×%d%s" % [DiceDefs.FIGHT_TIERS[tier].name, count, "・會召喚" if summons else ""]) if tier != &"boss" else "Boss"
 	if tag.text != text:
 		tag.text = text
 		var w := tag.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x * tag.pixel_size

@@ -1395,6 +1395,10 @@ static func check_dice_rules() -> String:
 	var b := _elite(w3, p3.pos + Vector2(-10, 0))
 	b.dormant = true
 	var bi := _lone_pack(w3, b)
+	var sm := _spawn(w3, &"grunt", p3.pos + Vector2(0, -10))   # 會召喚的菁英：遭遇卡多寫「・會召喚」（開打後會變多隻）
+	sm.set_rarity(&"rare", [&"summoner"])
+	sm.dormant = true
+	_lone_pack(w3, sm)
 	var c := _spawn(w3, &"grunt", p3.pos + Vector2(0, 10))
 	var ci := _lone_pack(w3, c)
 	w3.packs[ci].awake = true
@@ -1408,8 +1412,8 @@ static func check_dice_rules() -> String:
 	var fighting := view.tag_texts.duplicate()
 	view.queue_free()
 	tags.sort()
-	if tags != ["一般 ×1", "菁英 ×1"] or seen != 2 or not fighting.is_empty():
-		return "逛地圖時還沒醒的怪群應立遭遇卡「一般 / 菁英 ×幾隻」（醒了的不標，畫面上看得到 %d 個）、開打不標：%s、開打時 %s" % [seen, tags, fighting]
+	if tags != ["一般 ×1", "菁英 ×1", "菁英 ×1・會召喚"] or seen != 3 or not fighting.is_empty():
+		return "逛地圖時還沒醒的怪群應立遭遇卡「一般 / 菁英 ×幾隻」、會叫手下的多寫「・會召喚」（醒了的不標，畫面上看得到 %d 個）、開打不標：%s、開打時 %s" % [seen, tags, fighting]
 	return ""
 
 

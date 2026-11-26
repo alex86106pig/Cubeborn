@@ -9,6 +9,7 @@ const HUD_SCENE := preload("res://ui/hud.tscn")
 const QUIT_AUDIO_DELAY := 0.2   # 結束前停音效後等幾秒（quit_game）：音效伺服器下一次混音才放掉播放物件
 
 var mode := Mode.SINGLE
+var _tray_return := 0.0   # 骰子模式擲完轉回自己還剩幾秒用慢的跟隨速度（DiceDefs.TRAY_RETURN_TIME）
 var world := World.new()      # 單機 / 房主：權威的 World；客戶端：net_client.world（快照的鏡像）
 var is_paused := false        # 單機暫停（連線時 Esc 只開選單，遊戲不停）
 var is_menu_open := false     # 連線時的選單
@@ -578,9 +579,7 @@ func _auto_dice_roll() -> void:
 
 
 func _dice_setting() -> bool:
-	if args.game_mode != &"":
-		return args.game_mode == &"dice"
-	return hud.settings_panel.values.get("dice_mode", false)
+	return hud.settings_panel.values.get("dice_mode", false)   # --game-mode 開場已蓋進設定頁（_load_settings）
 
 
 # 骰子模式的畫面：物理擲骰桌、沒有視野（全部看得到）。客戶端的 World.dice 照快照建，這裡只切畫面
@@ -646,6 +645,8 @@ func _load_settings() -> void:
 	panel.load_file()
 	for key: String in args.video:
 		panel.set_value(key, args.video[key], false)
+	if args.game_mode != &"":   # --game-mode 蓋掉設定頁的「骰子模式」（不存）：設定頁顯示的就是這一局的模式（試玩 2026-11-26：網址開了骰子模式、設定頁卻寫關）
+		panel.set_value("dice_mode", args.game_mode == &"dice", false)
 	for key: String in panel.values:
 		_apply_setting(key, panel.values[key])
 	panel.changed.connect(_apply_setting)
@@ -864,13 +865,16 @@ func _process(delta: float) -> void:
 	var tray: Variant = hud.dice_panel.camera_focus()   # 骰子模式擲骰：鏡頭轉到戰場旁的骰盤（放慢時推近那一顆）；倒數時回到自己
 	if tray != null:
 		var focus := hud.dice_panel.table.focus_point() != null
-		var rate := DiceDefs.SUSPENSE_CAM_RATE if focus else 1.0   # 醞釀：最後一顆通常只剩不到半秒（正常速度）就停，推近要快，不然推到了它也停了
+		var rate := DiceDefs.SUSPENSE_CAM_RATE if focus else DiceDefs.TRAY_CAM_RATE   # 醞釀：最後一顆通常只剩不到半秒（正常速度）就停，推近要快，不然推到了它也停了；平常慢慢轉過去
+		_tray_return = DiceDefs.TRAY_RETURN_TIME
 		camera_rig.follow(tray, delta, false, rate)
 		camera_rig.zoom(DiceDefs.TRAY_VIEW_FOCUS if focus else DiceDefs.TRAY_VIEW, delta, rate)
 		camera_rig.tilt(deg_to_rad(args.dice_tilt) if args.dice_tilt > 0.0 else DiceDefs.TRAY_ELEVATION, delta)
 	else:
-		camera_rig.follow(_player_view_position(alpha), delta)
-		camera_rig.zoom(Config.CAMERA.view_half_height * 2.0, delta)
+		var back := DiceDefs.TRAY_CAM_RATE if _tray_return > 0.0 else 1.0   # 擲完轉回自己：也慢慢轉回來
+		_tray_return = maxf(0.0, _tray_return - delta)
+		camera_rig.follow(_player_view_position(alpha), delta, false, back)
+		camera_rig.zoom(Config.CAMERA.view_half_height * 2.0, delta, back)
 		camera_rig.tilt(Config.CAMERA.elevation, delta)
 	_check_auto_quit(delta)
 
