@@ -115,7 +115,7 @@ function runGodot(godot, a, timeout, label) {
     return { ok: false, out: `${label}超過 ${timeout / 60000} 分鐘沒結束，已強制停止（多半是腳本編譯錯誤，看下面的錯誤訊息）\n${(r.stderr || '').trim().split('\n').slice(-15).join('\n')}` };
   }
   if (r.error) return { ok: false, out: `${label}無法執行：${r.error.message}` };
-  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
+  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || '').trim(), status: r.status, signal: r.signal };
 }
 
 // 匯入 + check.gd；印出 check.gd 的摘要（只有沒過的項目與總數，細節在 godot/tests/check_last.log）
@@ -131,6 +131,15 @@ function runChecks() {
   if (!total) {
     const errs = `${chk.err || ''}\n${chk.out}`.split('\n').filter(l => /ERROR|Error/.test(l)).slice(-15).join('\n');
     console.log(`✘ check.gd 沒有跑完（沒有印出「N / N 通過」，多半是腳本編譯失敗）\n${errs}`);
+    // 程序自己中途結束時（2026-11-25 M5 一次：143 項過之後斷掉，當時沒記到怎麼結束的）：退出碼 / 訊號、當掉訊息、斷在哪一項之後
+    console.log(`    結束方式：退出碼 ${chk.status}${chk.signal ? `、訊號 ${chk.signal}` : ''}`);
+    const crash = (chk.err || '').split('\n').filter(l => /crash|signal|SIGSEGV|SIGABRT|Abort|backtrace/i.test(l)).slice(0, 20).join('\n');
+    if (crash) console.log(`    當掉訊息：\n${crash}`);
+    const logPath = join(GODOT_DIR, 'tests', 'check_last.log');
+    if (existsSync(logPath)) {
+      const done = readFileSync(logPath, 'utf8').split('\n').filter(l => /^[✔✘] /.test(l));
+      if (done.length) console.log(`    跑完 ${done.length} 項，最後一項：${done[done.length - 1].slice(0, 80)}…（下一項就是斷掉的那項）`);
+    }
     return false;
   }
   if (!chk.ok && !chk.out.includes('通過')) console.log((chk.err || '').split('\n').slice(-15).join('\n'));
