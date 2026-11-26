@@ -52,9 +52,13 @@ const REST_MAX := 180.0
 const SUMMONER_RANGE := 15.0           # 這麼近有帶召喚詞條的怪就先打它（不然叫出來的打不完）
 const RANGED := [&"staff", &"shortbow", &"longbow"]
 const RANGED_STANDOFF := 0.7           # 遠程離目標的距離 = 普攻射程 × 這個比例（夾在 5~9）
+const DICE_REROLLS := 2                # 骰子模式：一輪最多重擲幾次（還沒湊到 3 個、還能重擲才重擲）
 const SPLASH := 2.0                    # 組隊：隊友離目標這麼近，遠程的爆炸 / 範圍招會一起打到（World.friendly_fire）
 
 var w: World
+var _dice_seq := -1       # 骰子模式：照哪一手（Seat.roll_seq）鎖過了
+var _dice_rerolled := 0   # 這一輪重擲了幾次
+var _dice_cool := 0       # 送出骰子操作後等幾步再看（操作下一步才生效）
 var p: Player
 var peer := World.HOST_PEER_ID
 var smart_play := true
@@ -314,13 +318,20 @@ func decide() -> InputCmd:
 		if _tap:
 			cmd.buttons |= InputCmd.BTN_ROLL
 		return cmd
-	_spend_unlock(cmd)
+	if _dice_turn(cmd):
+		return cmd
+	if w.dice == null:   # 骰子模式沒有背包（World.has_loot）：不開格、不換武器、不整理
+		_spend_unlock(cmd)
 	if smart_play:
 		_drink(cmd)
-		_swap(cmd)
-		_organize(cmd)
+		if w.dice == null:
+			_swap(cmd)
+			_organize(cmd)
 		if _guard(cmd) or _leave_zone(cmd) or _rescue(cmd):
 			return cmd
+	var foe := _nearest_foe()
+	if foe != null:   # 骰子模式開打：只打這一場的怪（霧牆外睡著的過不去，鎖定牠會卡在圈邊）
+		return _fight(cmd, _summoner_of(foe))
 	var summoner := _nearest_summoner()
 	if summoner != null:
 		return _fight(cmd, summoner)
@@ -364,6 +375,9 @@ func decide() -> InputCmd:
 		var e := _nearest_awake()   # 一次只打一群：還有醒著的就先打完，不去吵醒下一群
 		if e == null:
 			e = _nearest_enemy(INF, false)
+		if e == null and _ambush_center() != Vector2.INF:
+			_walk(cmd, _ambush_center())   # 只剩伏擊群：埋著的打不到，走到群中心才爬出來（站在埋著的那隻身上永遠不會醒）
+			return cmd
 		if e == null:
 			e = _boss()
 		if e != null:
@@ -387,6 +401,65 @@ func decide() -> InputCmd:
 	return cmd
 
 
+# 骰子模式（--game-mode=dice）：擲骰、倒數、選獎勵時出骰子操作（處理了回傳 true）；逛地圖、開打、清場照原本的打法
+# 擲骰像一般玩家：擲 → 骰到最多的那招技能面鎖住 → 還沒湊到 3 個、還能重擲就重擲（一輪最多 DICE_REROLLS 次）→ 完成
+# 選獎勵選第一張；刻面刻在帶著的骰子第一個空白面（沒有空白就第 1 顆第 1 面）
+func _dice_turn(cmd: InputCmd) -> bool:
+	var d := w.dice
+	if d == null or d.phase in [DiceRun.EXPLORE, DiceRun.FIGHT, DiceRun.CLEAR]:
+		_dice_rerolled = 0
+		return false
+	if _dice_cool > 0:
+		_dice_cool -= 1
+		return true
+	var s := d.seat_of(p)
+	match d.phase:
+		DiceRun.ROLL:
+			if d.current(w) != p or d.settle > 0.0 or d.waiting:
+				return true
+			if not s.rolled:
+				_dice_op(cmd, [InputCmd.OP_DICE_ROLL])
+				return true
+			var faces := s.up_faces()
+			var res := DiceDefs.evaluate(faces, p.weapon_id, s.choice)
+			var target: StringName = DiceDefs.BLANK
+			for f in faces:
+				if DiceDefs.skill_fits(f, p.weapon_id) and faces.count(f) == res.count:
+					target = f
+					break
+			if _dice_seq != s.roll_seq:   # 新的一手：骰到最多的那招鎖住，其他放開
+				_dice_seq = s.roll_seq
+				for i in faces.size():
+					var want: bool = target != DiceDefs.BLANK and faces[i] == target
+					if s.locked[i] != want:
+						cmd.inv_ops.append([InputCmd.OP_DICE_LOCK, i])
+				_dice_cool = 2
+				return true
+			if res.count < 3 and d.can_reroll(p) and _dice_rerolled < DICE_REROLLS:
+				_dice_rerolled += 1
+				_dice_op(cmd, [InputCmd.OP_DICE_ROLL])
+			else:
+				_dice_rerolled = 0
+				_dice_op(cmd, [InputCmd.OP_DICE_DONE])
+		DiceRun.REWARD:
+			if not s.offers.is_empty():
+				_dice_op(cmd, [InputCmd.OP_DICE_REWARD, 0])
+			elif not s.carve.is_empty():
+				var at := Vector2i.ZERO
+				for i in s.pool.size():
+					var k := (s.pool[i] as Array).find(DiceDefs.BLANK)
+					if k >= 0:
+						at = Vector2i(i, k)
+						break
+				_dice_op(cmd, [InputCmd.OP_DICE_CARVE, at.x, at.y, 0])
+	return true
+
+
+func _dice_op(cmd: InputCmd, op: Array) -> void:
+	cmd.inv_ops.append(op)
+	_dice_cool = 2
+
+
 # 按 F 並指定跟哪個互動（同畫面的互動列表挑的，InputCmd.OP_INTERACT）：旁邊疊著別的東西（自己丟掉的武器、門前的袋子）也不會先撿到
 func _press(cmd: InputCmd, target: int) -> void:
 	cmd.buttons |= InputCmd.BTN_INTERACT
@@ -406,7 +479,7 @@ func _fight(cmd: InputCmd, e: Entity) -> InputCmd:
 		_target_hp = e.hp
 	_target_time += DT
 	if _target_time > STUCK_TIME:
-		if e.hp < _target_hp - 0.5:   # 有在掉血：重新計時
+		if e.hp < _target_hp - 0.5 or w.dice != null:   # 有在掉血：重新計時；骰子模式不放棄（這一場的怪全倒才結束，放棄了就卡在這一場）
 			_target_time = 0.0
 			_target_hp = e.hp
 		else:
@@ -460,6 +533,12 @@ func _cast(cmd: InputCmd, e: Entity) -> void:
 		if d <= _skill_range(slot.def) and not (smart_play and _skill_hits_ally(slot.def, e.pos)):
 			cmd.buttons |= InputCmd.slot_bit(i)
 			return
+	if w.dice != null:   # 骰子模式：右鍵是骰到的技能（不耗魔、看冷卻；沒骰中沒有右鍵）
+		var dice_slot: Variant = p.slots.get_slot(p, ActiveSlots.DICE_INDEX)
+		if dice_slot != null and p.slots.can_use(p, ActiveSlots.DICE_INDEX) and d <= _skill_range(dice_slot.def):
+			if not (smart_play and _skill_hits_ally(dice_slot.def, e.pos)):
+				cmd.buttons |= InputCmd.BTN_SPECIAL
+		return
 	var special: Dictionary = p.weapon.get("special", {})
 	if special.has("mana") and p.has_mana(p.mana_cost_of(special) + reserve) and d <= _skill_range(special):
 		if not (smart_play and (_skill_hits_ally(special, e.pos) or _ally_in_line(e.pos))):
@@ -785,7 +864,7 @@ func _shield_reserve() -> float:
 # 擋得了嗎：拿著劍盾，正在推盾（盾擊的格擋中）或魔力夠再推一次；魔力不夠就照沒盾的翻滾
 func _can_shield() -> bool:
 	var special: Dictionary = p.weapon.get("special", {})
-	if not use_shield or special.get("behavior", &"") != &"shieldBash":
+	if not use_shield or special.get("behavior", &"") != &"shieldBash" or w.dice != null:   # 骰子模式右鍵是骰到的技能、沒有盾擊
 		return false
 	return p.block_time >= 0.0 or p.has_mana(p.mana_cost_of(special))
 
@@ -1322,12 +1401,41 @@ func _nearest_enemy(radius: float, include_boss: bool) -> Enemy:
 	var best_d := radius
 	for x in w.enemies:
 		var e := x as Enemy
-		if e == null or e.is_dead or e.team == &"player" or _skip.has(e.id) or (e.is_boss() and not include_boss):
+		if e == null or e.is_dead or e.team == &"player" or _skip.has(e.id) or (e.is_boss() and not include_boss) or _buried(e):
 			continue
 		var d := p.pos.distance_to(e.pos)
 		if d < best_d:
 			best_d = d
 			best = e
+	return best
+
+
+# 骰子模式開打中：這一場（DiceRun.foes）最近的活著的怪；不是開打中回傳 null
+func _nearest_foe() -> Enemy:
+	if w.dice == null or w.dice.phase != DiceRun.FIGHT:
+		return null
+	var best: Enemy = null
+	for id in w.dice.foes:
+		var e := w.entities.get(id) as Enemy
+		if e != null and not e.is_dead and e.is_targetable() and (best == null or p.pos.distance_to(e.pos) < p.pos.distance_to(best.pos)):
+			best = e
+	return best
+
+
+# 伏擊群還埋著的成員：看不到、打不到，要走到群中心 ambush_trigger 內才爬出來（_ambush_center）
+func _buried(e: Enemy) -> bool:
+	return e.dormant and e.pack_id >= 0 and e.pack_id < w.packs.size() and w.packs[e.pack_id].get("ambush", false) and not w.packs[e.pack_id].awake
+
+
+# 最近一群還埋著的伏擊群中心；沒有回傳 Vector2.INF
+func _ambush_center() -> Vector2:
+	var best := Vector2.INF
+	for x in w.enemies:
+		var e := x as Enemy
+		if e != null and not e.is_dead and _buried(e):
+			var c: Vector2 = w.packs[e.pack_id].center
+			if best == Vector2.INF or p.pos.distance_to(c) < p.pos.distance_to(best):
+				best = c
 	return best
 
 
@@ -1446,6 +1554,8 @@ func _boss_awake(b: Enemy) -> bool:
 
 # 附近還沒撿、背包放得下的武器（自己丟掉的不算）；放不下的記下稀有度最高的那把（_organize 決定要不要丟背包裡的）
 func nearest_loot() -> ItemPickup:
+	if w.dice != null:   # 骰子模式：掉的武器不撿（沒有背包；要撿再做 OP_DICE 的撿武器）
+		return null
 	var best: ItemPickup = null
 	var best_d := LOOT_RANGE
 	for x in w.pickups:

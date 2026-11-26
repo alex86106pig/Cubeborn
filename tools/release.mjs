@@ -3,7 +3,7 @@
 //   node tools/release.mjs --web                          匯出網頁版並開本機伺服器 http://localhost:8060（--port 換埠）
 //   node tools/release.mjs --perf                         匯出網頁版，在不開視窗的 Chrome 原地轉身 30 秒量效能（--chrome <路徑> 或環境變數 CHROME；環境變數 PERF_QUERY 換網址參數）
 //   node tools/release.mjs --balance                      跑平衡數字表（武器、技能、怪物），寫進 docs/平衡數字.md
-//   node tools/release.mjs --playtest                     自動試玩：機器人照真實地圖玩一層，印出殺怪、武器掉落、背包佔用（可加 --floors=N --seeds=1,2,3 --class=guardian --style=full|rush --play=smart|dumb --react=秒 --pick=smart|random --death=revive|real --out=檔案；--class 逗號分隔 = 組隊）
+//   node tools/release.mjs --playtest                     自動試玩：機器人照真實地圖玩一層，印出殺怪、武器掉落、背包佔用（可加 --floors=N --seeds=1,2,3 --class=guardian --style=full|rush --play=smart|dumb --react=秒 --pick=smart|random --death=revive|real --game-mode=dice --out=檔案；--class 逗號分隔 = 組隊）
 //   node tools/release.mjs --load                         匯出網頁版，在不開視窗的 Chrome 開兩次（沒有 / 有瀏覽器快取），量開場時間軸與著色器編譯
 //   node tools/release.mjs --shot 名字=網址參數 …          截圖確認畫面：debug 匯出網頁版，不開視窗的 Chrome（靜音）照網址參數開，遊戲印出 tick= 那一刻截圖存 build/shots/<名字>.png
 //                                                         例：--shot "feast=seed=2&player-at=30,71.55&reveal&seconds=2.5"（seed / player-at / reveal / bag-mode 只有 debug 匯出才收）
@@ -168,15 +168,15 @@ if (has('balance')) {
   process.exit(0);
 }
 
-// 自動試玩（godot/tests/playtest.gd）：headless 機器人照真實地圖玩，量殺怪數、武器掉落、背包佔用、會倒幾次；--floors / --seeds / --class / --style / --play / --react / --pick / --death / --trace / --crowd / --start / --real-from / --bag-mode / --quota / --out 原樣傳給腳本
+// 自動試玩（godot/tests/playtest.gd）：headless 機器人照真實地圖玩，量殺怪數、武器掉落、背包佔用、會倒幾次；--floors / --seeds / --class / --style / --play / --react / --pick / --death / --trace / --crowd / --start / --real-from / --bag-mode / --quota / --game-mode / --out 原樣傳給腳本
 // 一場一層約 10 秒（2026-11-01 M5，打法 full）
 if (has('playtest')) {
   const godot = godotPath();
   runGodot(godot, ['--headless', '--import', '--path', '.'], IMPORT_TIMEOUT, '匯入');
-  const pass = args.filter(a => /^--(floors|seeds|class|style|play|react|pick|death|trace|crowd|start|real-from|out|bag-mode|quota|shield|count-from)=/.test(a));
+  const pass = args.filter(a => /^--(floors|seeds|class|style|play|react|pick|death|trace|crowd|start|real-from|out|bag-mode|quota|shield|count-from|game-mode)=/.test(a));
   const r = runGodot(godot, ['--headless', '--path', '.', '-s', 'res://tests/playtest.gd', '--', ...pass], PLAYTEST_TIMEOUT, '自動試玩');
   if (!r.ok || !r.out.includes('# 自動試玩')) fail(`自動試玩沒有跑完\n${(r.err || r.out || '').split('\n').filter(l => /ERROR|Error|強制停止/.test(l)).slice(-15).join('\n')}`);
-  console.log(r.out.split('\n').filter(l => /^(\||職業|背包武器格|被打中|挖墳期間|打完|寫入)/.test(l)).join('\n'));
+  console.log(r.out.split('\n').filter(l => /^(\||職業|背包武器格|被打中|挖墳期間|骰子模式|打完|寫入)/.test(l)).join('\n'));
   process.exit(0);
 }
 

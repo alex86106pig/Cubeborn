@@ -15,6 +15,7 @@
 #       --crowd=N（近戰身邊 2.5 內醒著的怪到 N 隻就往外退，預設 0 = 不退；做實驗用）
 #       --count-from=N（第 1 層第 N 小關起才算受傷、倒下、被打中與最痛的招，時間欄也從那時算；配裝照正常打過來。--real-from=5 --count-from=5 量帶著正常配裝的 Boss 戰）
 #       --shield=0（有盾也不舉盾、只滾；做實驗用，比機器人的舉盾時機跟職業本身）
+#       --game-mode=dice（骰子模式：機器人輪到自己就擲、鎖骰到最多的那招、沒湊到 3 個重擲、選第一個獎勵；報表多一段每場打多久（骰中 / 沒骰中）、每關幾場、一關幾秒）
 # 血量照遊戲的規則走（自然回血、吸血、藥水、生命低於 X% 的道具都會發動）；revive 救起時有 REVIVE.revive_invuln 秒無敵
 extends SceneTree
 
@@ -27,6 +28,7 @@ var _moment_time := 0.0     # 這些時機量了幾秒（每個機器人各算�
 var _opts := {}             # 命令列參數（_args）
 var _taken := {"time": 0.0, "hits": 0, "damage": 0.0, "unseen_damage": 0.0}   # 全部場次與機器人加總的被打中（照遊玩紀錄 RunLog 的「看不見」算）
 # 挖墳事件進行中（DigEvent.ACTIVE）全部場次加總：幾秒、有人在挖的秒數、怪潮 / 挖墳點噴出各生幾隻、各殺幾隻、每場場上醒著最多幾隻的合計、幾場
+var _dice := {"fights": [], "stages": [], "fight_start": -1.0, "fight_skill": false, "stage_start": 0.0, "stage_fights": 0}   # 骰子模式：每場 [秒數, 骰中] 與每關 [秒數, 場數]
 var _dig := {"time": 0.0, "digging": 0.0, "horde": 0, "erupt": 0, "horde_killed": 0, "erupt_killed": 0, "peak": 0, "runs": 0}
 
 
@@ -63,6 +65,8 @@ func _initialize() -> void:
 		lines.append("挖墳期間：每分鐘生 怪潮 %.1f、噴出 %.1f 隻，殺 怪潮 %.1f、噴出 %.1f 隻；有人在挖 %d%% 的時間；場上醒著最多平均 %.1f 隻（%d 場共 %.0f 秒，從開挖到挖完或全員倒下）" % [
 			per_min.call(_dig.horde), per_min.call(_dig.erupt), per_min.call(_dig.horde_killed), per_min.call(_dig.erupt_killed),
 			roundi(100.0 * _dig.digging / maxf(_dig.time, 1.0)), float(_dig.peak) / _dig.runs, _dig.runs, _dig.time])
+	if not _dice.fights.is_empty():
+		lines.append(_dice_text())
 	lines.append("觸發袋的時機每分鐘幾次（不管有沒有那種袋子、同一步算一次；全部場次與機器人平均，共 %.0f 秒）：%s" % [_moment_time, _moment_text()])
 	lines.append("背包武器格 = 這層結束時背包裡武器占的格數（不含裝備中的）；背包滿的時間 = 第一次有武器撿不下（— = 沒滿過）；組隊時殺怪、掉落、靈魂是全隊的")
 	var text := "\n".join(lines)
@@ -73,6 +77,31 @@ func _initialize() -> void:
 		f.close()
 		print("寫入 %s" % opts.out)
 	quit()
+
+
+# 骰子模式：每場打多久（開打到清場，骰中 / 沒骰中分開）、每關幾場、一關幾秒（進關到出門，含逛地圖與擲骰）
+func _dice_text() -> String:
+	var stat := func(xs: Array) -> String:
+		if xs.is_empty():
+			return "—"
+		var v := xs.duplicate()
+		v.sort()
+		var sum := 0.0
+		for x: float in v:
+			sum += x
+		return "中位 %.0f 秒、平均 %.0f、最長 %.0f（%d 場）" % [v[v.size() / 2], sum / v.size(), v[-1], v.size()]
+	var hit := []
+	var miss := []
+	for f: Array in _dice.fights:
+		(hit if f[1] else miss).append(f[0])
+	var stage_t := []
+	var stage_n := 0
+	for st: Array in _dice.stages:
+		stage_t.append(st[0])
+		stage_n += st[1]
+	var per_stage := float(stage_n) / maxi(_dice.stages.size(), 1)
+	return "骰子模式：每場打多久（開打到清場）骰中技能 %s；沒骰中 %s；骰中率 %d%%｜一關 %.2f 場、%s（進關到出門，%d 關）" % [
+		stat.call(hit), stat.call(miss), roundi(100.0 * hit.size() / maxi(_dice.fights.size(), 1)), per_stage, stat.call(stage_t).replace("場）", "關）"), _dice.stages.size()]
 
 
 func _args() -> Dictionary:
@@ -97,6 +126,8 @@ func _play(seed_value: int, floors: int, classes: Array[StringName], opts: Dicti
 			w.attack_quota[AttackQuota.KINDS[i]] = int(q[i])
 	if opts.get("bag-mode", "") == String(BagDefs.MODE_MERGED):
 		w.bag_mode = BagDefs.MODE_MERGED
+	if opts.get("game-mode", "") == "dice":
+		w.dice = DiceRun.new()
 	w.reset(seed_value, peers)
 	var start := int(opts.get("start", "0"))
 	while start > 0 and w.stage_num < start:   # 直接跳到第 1 層第 start 小關（量 Boss 戰用）：每跳過一關給一個技能遺物，接近正常打過來的配裝
@@ -139,6 +170,8 @@ func _play_floor(w: World, bots: Array, seed_value: int) -> Array[String]:
 	var t0 := 0.0   # 從第幾秒開始算受傷（--count-from）
 	var dig_seen := {}   # 挖墳事件的怪 id → &"horde" / &"erupt"（第一次看到時還在飛 = 挖墳點噴出的）
 	var dig_peak := 0
+	_dice.stage_start = 0.0   # 每一層的 t 從 0 算
+	_dice.stage_fights = 0
 	for b in bots:
 		b.begin_floor()
 		var log := RunLog.new()
@@ -160,6 +193,10 @@ func _play_floor(w: World, bots: Array, seed_value: int) -> Array[String]:
 			for b in bots:
 				_note_fill(fills, b, w.floor_num, last_stage)
 			last_stage = w.stage_num
+			if w.dice != null:
+				_dice.stages.append([t - _dice.stage_start, _dice.stage_fights])
+				_dice.stage_start = t
+				_dice.stage_fights = 0
 		for log: RunLog in logs.values():
 			log.track(w, t)
 			for ev in w.events:
@@ -169,6 +206,14 @@ func _play_floor(w: World, bots: Array, seed_value: int) -> Array[String]:
 			dig_peak = maxi(dig_peak, bots[0].awake_count())
 		for ev in w.events:
 			match ev.name:
+				"dice:fight":   # 開打（倒數完）：記這一場的開始、第一個機器人有沒有骰中技能
+					_dice.fight_start = t
+					_dice.fight_skill = w.dice.seat_of(bots[0].p).result.get("skill", &"") != &""
+				"dice:clear":
+					if _dice.fight_start >= 0.0:
+						_dice.fights.append([t - _dice.fight_start, _dice.fight_skill])
+						_dice.stage_fights += 1
+						_dice.fight_start = -1.0
 				"entity:died":
 					var e := w.entities.get(ev.get("entity_id", 0)) as Enemy
 					if e != null and dig_seen.has(e.id) and w.event.state == DigEvent.ACTIVE:
@@ -187,6 +232,8 @@ func _play_floor(w: World, bots: Array, seed_value: int) -> Array[String]:
 			break
 	for b in bots:
 		_note_fill(fills, b, w.floor_num, last_stage)
+	if w.dice != null and t < MAX_FLOOR_TIME and _dice.stage_fights > 0:   # 最後一關（Boss）打完沒有換關，這裡補記
+		_dice.stages.append([t - _dice.stage_start, _dice.stage_fights])
 	if not dig_seen.is_empty():
 		_dig.runs += 1
 		_dig.peak += dig_peak
