@@ -9,7 +9,9 @@
 extends SceneTree
 
 const LOG_PATH := "res://tests/check_last.log"
+const SLOW_ITEM := 3.0   # 一項跑超過這麼多秒就在紀錄寫耗時（找逾時是哪一項慢）
 
+var _t0 := Time.get_ticks_msec()   # 開始跑的時間（check_running.txt 寫已跑幾秒）
 var _passed := 0
 var _failed := 0
 var _errors := _ErrorCounter.new()
@@ -330,7 +332,14 @@ func _run_all() -> void:
 # 檢查函式可以 await（要等畫面更新一幀才量得準的，例如換過文字的介面尺寸）；沒 await 的照舊同步跑完、不會多跑幀
 func _run_one(title: String, fn: Callable) -> void:
 	var errors_before := _errors.count
+	# 跑到哪一項：被 release.mjs 逾時強制停止時，這個檔留下的就是卡住的那一項（2026-11-25、11-26 兩次都在第 143 項後超過 3 分鐘）
+	var started := Time.get_ticks_msec()
+	var running := FileAccess.open("res://tests/check_running.txt", FileAccess.WRITE)
+	if running != null:
+		running.store_line("第 %d 項開始（已跑 %.1f 秒）：%s" % [_passed + _failed + 1, (started - _t0) / 1000.0, title.left(60)])
+		running.close()
 	var result: Variant = await fn.call()
+	var took := (Time.get_ticks_msec() - started) / 1000.0
 	var err: String = result if result is String else "檢查函式沒有回傳結果"
 	if _errors.count > errors_before:
 		err = "執行期間發生 %d 個錯誤，最後一個：%s" % [_errors.count - errors_before, _errors.last]
@@ -342,6 +351,8 @@ func _run_one(title: String, fn: Callable) -> void:
 		var line := "✘ %s\n    %s" % [title, err]
 		_log.store_line(line)
 		print(line)
+	if took >= SLOW_ITEM:
+		_log.store_line("    耗時 %.1f 秒" % took)
 	for note in CheckKit._notes:
 		_log.store_line("    " + note)
 	CheckKit._notes.clear()

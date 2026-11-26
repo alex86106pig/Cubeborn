@@ -28,7 +28,10 @@ const UNRELEASED = '## [未發布]';
 // 逾時：-s 腳本有編譯錯誤時 Godot 不會結束（CLAUDE.md 5.2），一定要能自己停
 // 正常：匯入幾秒～1 分鐘（新電腦第一次較久）、check.gd 約 25 秒（2026-10-25 RTX 3070）
 const IMPORT_TIMEOUT = 5 * 60 * 1000;
-const CHECK_TIMEOUT = 3 * 60 * 1000;
+// 6 分鐘（原本 3 分鐘）：M5 一輪約 95 秒，但 macOS 在使用者沒在用時會把背景程序降級（App Nap、計時器合併），
+// 檢查裡照真實時間等的（物理一幀一幀、兩個程序各跑 18 秒）都被拉長：taskpolicy -b 模擬降級量到 269 秒（2.9 倍），
+// 3 分鐘時偶爾被切斷（2026-11-25、11-26 各一次，都停在第 143 項骰子模式後）；alex_work（UHD 630）平常就要 225 秒。卡死照樣會被 6 分鐘擋下
+const CHECK_TIMEOUT = 6 * 60 * 1000;
 const PLAYTEST_TIMEOUT = 15 * 60 * 1000;   // 自動試玩：好幾層、好幾個種子時比較久
 
 const args = process.argv.slice(2);
@@ -112,7 +115,7 @@ function godotPath() {
 function runGodot(godot, a, timeout, label) {
   const r = spawnSync(godot, a, { cwd: GODOT_DIR, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
   if (r.error && r.error.code === 'ETIMEDOUT') {
-    return { ok: false, out: `${label}超過 ${timeout / 60000} 分鐘沒結束，已強制停止（多半是腳本編譯錯誤，看下面的錯誤訊息）\n${(r.stderr || '').trim().split('\n').slice(-15).join('\n')}` };
+    return { ok: false, timedOut: true, err: (r.stderr || '').trim(), out: `${label}超過 ${timeout / 60000} 分鐘沒結束，已強制停止（多半是腳本編譯錯誤或卡住，看下面的錯誤訊息）\n${(r.stderr || '').trim().split('\n').slice(-15).join('\n')}` };
   }
   if (r.error) return { ok: false, out: `${label}無法執行：${r.error.message}` };
   return { ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || '').trim(), status: r.status, signal: r.signal };
@@ -130,10 +133,12 @@ function runChecks() {
   const total = chk.out.match(/(\d+) \/ (\d+) 通過/);
   if (!total) {
     const errs = `${chk.err || ''}\n${chk.out}`.split('\n').filter(l => /ERROR|Error/.test(l)).slice(-15).join('\n');
-    console.log(`✘ check.gd 沒有跑完（沒有印出「N / N 通過」，多半是腳本編譯失敗）\n${errs}`);
+    if (!chk.timedOut) console.log(`✘ check.gd 沒有跑完（沒有印出「N / N 通過」，多半是腳本編譯失敗）\n${errs}`);
     // 程序自己中途結束時（2026-11-25 M5 一次：143 項過之後斷掉，當時沒記到怎麼結束的）：退出碼 / 訊號、當掉訊息、斷在哪一項之後
     // 同一份也補寫到 check_last.log 最後（2026-11-26 又斷一次在第 143 項後，只看了畫面最後一行，結束方式沒留下來）
-    const report = [`✘ check.gd 沒有跑完：退出碼 ${chk.status}${chk.signal ? `、訊號 ${chk.signal}` : ''}`];
+    const report = [chk.timedOut ? `✘ check.gd 沒有跑完：超過 ${CHECK_TIMEOUT / 60000} 分鐘被強制停止（卡住，或電腦把背景程序降級變慢）` : `✘ check.gd 沒有跑完：退出碼 ${chk.status}${chk.signal ? `、訊號 ${chk.signal}` : ''}`];
+    const runningPath = join(GODOT_DIR, 'tests', 'check_running.txt');   // check.gd 每一項開始時寫：停在哪一項、已經跑了幾秒
+    if (existsSync(runningPath)) report.push(`停在：${readFileSync(runningPath, 'utf8').trim()}`);
     const crash = (chk.err || '').split('\n').filter(l => /crash|signal|SIGSEGV|SIGABRT|Abort|backtrace/i.test(l)).slice(0, 20).join('\n');
     if (crash) report.push(`當掉訊息：\n${crash}`);
     report.push(`stderr 最後 30 行：\n${(chk.err || '').trim().split('\n').slice(-30).join('\n')}`);

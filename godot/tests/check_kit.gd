@@ -16,7 +16,11 @@ static var _worlds: Array[World] = []   # 結束前全部 clear()，避免循環
 # 子檢查各自建 World、不依賴彼此的狀態（check.gd --shuffle 打亂順序驗證）；子檢查可以 await（量介面尺寸要等畫面更新）
 static func all_of(fns: Array) -> String:
 	for fn: Callable in fns:
+		var started := Time.get_ticks_msec()
 		var result: Variant = await fn.call()
+		var took := (Time.get_ticks_msec() - started) / 1000.0
+		if took >= 2.0:   # 慢的子檢查記進紀錄（找檢查逾時是哪一段慢）
+			_note("%s 耗時 %.1f 秒" % [fn.get_method(), took])
 		var err: String = result if result is String else "檢查函式沒有回傳結果"
 		if err != "":
 			return "[%s] %s" % [fn.get_method(), err]
