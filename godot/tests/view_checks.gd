@@ -4553,6 +4553,19 @@ static func check_ui_click_blocks_attack() -> String:
 			err = "放開再按（不在介面上）應照常普攻"
 		Input.action_release(&"attack")
 		c._input(release)
+	# 很快的一下 F：按下、放開都在兩筆輸入之間，送出前照樣記得按過（2026-11-26 試玩：門前按 F 沒反應），模擬步執行後清掉
+	if err == "":
+		var f_down := InputEventKey.new()
+		f_down.physical_keycode = KEY_F
+		f_down.pressed = true
+		var f_up := InputEventKey.new()
+		f_up.physical_keycode = KEY_F
+		c._input(f_down)
+		c._input(f_up)
+		var tapped: bool = c._interact_tap and not Input.is_action_pressed(&"interact")
+		c.consume_latched()
+		if not tapped or c._interact_tap:
+			err = "很快按一下 F（放開了才送輸入）應記得按過、送出後清掉：記得 %s、清掉 %s" % [tapped, not c._interact_tap]
 	c.queue_free()
 	return err
 

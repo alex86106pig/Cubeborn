@@ -36,6 +36,7 @@ var dice_loadout: Control       # 骰子模式的骰子與武器面板：點在�
 var interact_list: InteractList # 按得到 F 的東西有兩個以上時：滾輪 / 上下鍵切換，按 F 時送選中的那個（InputCmd.OP_INTERACT）
 var _interact_was := false      # 上一筆輸入有沒有按著 F（剛按下那一筆才帶 OP_INTERACT）
 var _interact_eaten := false    # 這一下 F 被骰子畫面用掉了（選獎勵）：放開之前不算互動，不然同一下又去開門
+var _interact_tap := false      # 這一筆輸入送出前按下過 F：按下放開都在兩筆輸入之間（點得很快、幀率低）也算按到（模擬步執行後 consume_latched 清掉）
 var _inv_ops: Array = []        # 背包介面送出的操作，下一筆輸入帶走
 
 var _latched := 0               # 兩次模擬步之間按過的按鈕，步驟執行後才清除
@@ -93,6 +94,8 @@ func _input(event: InputEvent) -> void:
 			_ui_press |= InputCmd.BTN_SPECIAL
 		else:
 			_latched |= InputCmd.BTN_SPECIAL
+	elif event.is_action_pressed(&"interact"):
+		_interact_tap = true   # 只看「每筆輸入時按著沒」會漏掉很快的一下（試玩 2026-11-26：門前按 F 沒反應）；按住（挖墳、救人）照舊看 held
 	elif event.is_action_pressed(&"roll"):
 		_latched |= InputCmd.BTN_ROLL
 	elif event.is_action_pressed(&"jump"):
@@ -211,7 +214,7 @@ func build_cmd(tick: int) -> InputCmd:
 	var held := Input.is_action_pressed(&"interact")
 	if not held:
 		_interact_eaten = false
-	var interact := auto_interact or (held and not _interact_eaten)
+	var interact := auto_interact or (held and not _interact_eaten) or _interact_tap
 	if interact:
 		cmd.buttons |= InputCmd.BTN_INTERACT
 		if not _interact_was and interact_list != null and interact_list.selected_id != 0:
@@ -223,4 +226,5 @@ func build_cmd(tick: int) -> InputCmd:
 # 模擬步實際執行後呼叫
 func consume_latched() -> void:
 	_latched = 0
+	_interact_tap = false
 	_inv_ops.clear()
