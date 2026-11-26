@@ -745,6 +745,12 @@ static func _check_settings(hud: Variant, view: WorldView, snd: Variant, w: Worl
 	for overlay: ColorRect in [hud._pause, hud.main_menu, panel]:
 		if overlay.color != UiKit.MENU_DIM:
 			return "暫停、主選單、設定頁的壓黑要一樣（UiKit.MENU_DIM）：%s 是 %s" % [overlay.name, overlay.color]
+	# 桌遊風格：滑桿是木頭軌道、金色已填段（預設是灰色，2026-11-26 截圖才發現漏改）
+	for sl: HSlider in [panel.ui_scale_slider] + panel.sliders.values():
+		var track := sl.get_theme_stylebox(&"slider") as StyleBoxFlat
+		var fill := sl.get_theme_stylebox(&"grabber_area") as StyleBoxFlat
+		if track == null or track.bg_color != UiKit.WOOD or fill == null or fill.bg_color.r < fill.bg_color.b:
+			return "設定頁的滑桿應是木頭軌道（%s）、金色已填段：軌道 %s、已填 %s" % [UiKit.WOOD, track.bg_color if track else null, fill.bg_color if fill else null]
 	var need := panel.get_child(0).get_combined_minimum_size() as Vector2
 	if need.x > _menu_room().x or need.y > _menu_room().y:
 		return "設定頁需要 %s，超出介面最大檔時的 %s" % [need, _menu_room()]

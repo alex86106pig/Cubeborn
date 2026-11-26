@@ -21,9 +21,9 @@ const VOLUME_NAMES := {"master": "總音量", "music": "音樂", "sfx": "音效"
 const ROW_WIDTH := 640
 const SWITCH_SIZE := Vector2(72, 38)          # 自己畫的開關（_custom_switch）
 const SWITCH_ON := Color("3fa84f")
-const SWITCH_OFF := Color(1, 1, 1, 0.08)
-const SWITCH_OFF_BORDER := Color(1, 1, 1, 0.6)
-const SWITCH_OFF_KNOB := Color(1, 1, 1, 0.65)
+const SWITCH_OFF := UiKit.WOOD                # 關：木頭軌道、銅棕框、暗卡紙旋鈕（2026-11-26 桌遊風格）
+const SWITCH_OFF_BORDER := UiKit.WOOD_EDGE
+const SWITCH_OFF_KNOB := UiKit.PAPER_DOWN
 
 static var _blank_icon: Texture2D   # 開關的透明占位圖示（_custom_switch）
 var save_path := "user://settings.cfg"   # 測試與自動驗證設成 "" 就不讀寫檔案
@@ -165,6 +165,7 @@ static func _slider_row(title: String, sl: HSlider, tail: Label) -> HBoxContaine
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sl.custom_minimum_size = Vector2(380, 56)
 	sl.focus_mode = Control.FOCUS_NONE
+	UiKit.style_slider(sl)
 	tail.custom_minimum_size.x = 84
 	tail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for c: Control in [name_label, sl, tail]:

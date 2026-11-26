@@ -136,6 +136,45 @@ static func wood_box(alpha: float = 0.94, edge: Color = WOOD_EDGE, width: int = 
 	return box
 
 
+# 滑桿（設定頁的介面大小、音量）：木頭軌道、金色已填的那段、卡紙圓鈕（2026-11-26 桌遊風格；預設是灰色）
+const SLIDER_KNOB := 30   # 圓鈕直徑（px）
+static var _knobs: Dictionary = {}   # 圓鈕圖：[底色, 邊色] → ImageTexture
+
+
+static func style_slider(sl: Slider) -> void:
+	var track := wood_box(1.0, WOOD_EDGE)
+	track.set_corner_radius_all(6)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	sl.add_theme_stylebox_override(&"slider", track)
+	for key: StringName in [&"grabber_area", &"grabber_area_highlight"]:
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = GOLD if key == &"grabber_area_highlight" else Color(GOLD, 0.8)
+		fill.set_corner_radius_all(6)
+		fill.content_margin_top = 6
+		fill.content_margin_bottom = 6
+		sl.add_theme_stylebox_override(key, fill)
+	sl.add_theme_icon_override(&"grabber", _knob(PAPER, PAPER_EDGE))
+	sl.add_theme_icon_override(&"grabber_highlight", _knob(PAPER_LIT, GOLD))
+	sl.add_theme_icon_override(&"grabber_disabled", _knob(PAPER_DOWN, PAPER_EDGE))
+
+
+static func _knob(fill: Color, edge: Color) -> Texture2D:
+	var key := [fill, edge]
+	if not _knobs.has(key):
+		var img := Image.create(SLIDER_KNOB, SLIDER_KNOB, false, Image.FORMAT_RGBA8)
+		var c := (SLIDER_KNOB - 1) * 0.5
+		var r := SLIDER_KNOB * 0.5
+		for y in SLIDER_KNOB:
+			for x in SLIDER_KNOB:
+				var d := Vector2(x - c, y - c).length()
+				var col := fill if d < r - 3.5 else edge
+				col.a *= clampf(r - d, 0.0, 1.0)   # 外緣一像素淡出（反鋸齒）
+				img.set_pixel(x, y, col)
+		_knobs[key] = ImageTexture.create_from_image(img)
+	return _knobs[key]
+
+
 static func rect(color: Color, size: Vector2 = Vector2.ZERO) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = color

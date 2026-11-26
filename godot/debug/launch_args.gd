@@ -6,6 +6,7 @@
 #   --net-latency=毫秒（模擬單程延遲）--net-loss=0.1（模擬掉包）--menu-flow（照玩家的操作順序從主選單走，v0.39.0）
 #   效能量測：--horde=N（開場在玩家周圍生 N 隻醒著的小怪）--perf（關垂直同步，結束時印出 FPS 與各段耗時，見 PerfMeter）
 #   --elites（畫面上方生 1 隻稀有、2 隻魔法骷髏，截圖確認外觀）
+#   --forge-test（旁邊擺鍛造祭壇、背包放兩把同底的紫武器；只有 debug 匯出的網址收，截圖確認鍛造面板）
 #   --loot-test（旁邊擺小寶箱、第 4 秒自動開，由近到遠 6 隻 1 血必掉武器的骷髏；配 --no-spawn --items=thorn_mail 量開箱與第一次掉落的卡頓）
 #   --weapon-test（武器測試場景：不生怪；畫面右邊貼身 1 隻、往右 5 / 7 / 9 一排、上方 4 一隻木樁，不動不打、血很多）
 #   挖墳（D6）：--at-dig（開場站在挖墳點旁邊）--exit-open（開場出口就打開）--ghost（畫面上方生一隻冤魂）
@@ -20,7 +21,7 @@ class_name LaunchArgs
 extends RefCounted
 
 # 只有本機匯出的 debug 版網頁才收的網址參數（Claude 用 headless Chrome 截圖確認畫面：不開視窗、不搶焦點）；網站是 release 匯出，朋友帶了也沒用
-const WEB_DEBUG_URL_ARGS: Array[String] = ["seed", "player-at", "reveal", "bag-mode", "game-mode", "dice-encounter", "dice-tilt", "dice-rig"]
+const WEB_DEBUG_URL_ARGS: Array[String] = ["seed", "player-at", "reveal", "bag-mode", "game-mode", "dice-encounter", "dice-tilt", "dice-rig", "forge-test"]   # forge-test：旁邊擺鍛造祭壇（目前的地圖都沒放，截圖確認鍛造面板用）
 # 網頁版可以從網址帶的參數（url_query_args）；v0.36.3 加自動移動 / 攻擊，用來量「第一次出現」的卡頓
 const WEB_URL_ARGS: Array[String] = ["seconds", "horde", "perf", "elites", "player-hp", "auto-move", "auto-move-seconds", "auto-attack", "weapon", "class", "difficulty", "no-spawn", "weapon-test", "items", "shadows", "lights", "floor", "host", "join", "room", "net-autostart", "loot-test", "stage-hop", "flame-test", "pose-test", "pose-view", "anim-viewer"]   # loot-test：開箱與掉落卡頓的固定場景；flame-test：守墓人一直噴火；stage-hop：量換小關 / 換層的卡頓； host / join / room / net-autostart：網頁版多人自動測試、之後的邀請連結（2026-10-27 使用者同意開放；?host&room 開房印 net room=房號，?join=房號&room 加入）；shadows / lights：內顯量效能的對照組（2026-10-27）；weapon / class / no-spawn / weapon-test：網頁版逐把看武器（2026-10-27）；difficulty：選角畫面的難度；items：帶道具量效能（G7）；floor：量第 2 層以後的地圖
 
@@ -56,6 +57,7 @@ var net_loss := -1.0
 var horde := 0
 var elites := false
 var loot_test := false
+var forge_test := false           # --forge-test：旁邊擺一座鍛造祭壇、背包放兩把同底的武器（DebugTools.setup_run）
 var flame_test := false           # --flame-test：面前一隻開打的守墓人一直噴火（量噴火特效的效能，DebugTools.flame_test_step）
 var stage_hop := 0.0             # --stage-hop=秒：每隔這麼多秒自動走出口的門到下一小關 / 下一層（量換關的卡頓，DebugTools.stage_hop_step）
 var weapon_test := false        # 武器測試場景：不生怪群與波次，玩家旁邊擺木樁（DebugTools.setup_run）
@@ -164,6 +166,8 @@ static func parse(args: PackedStringArray) -> LaunchArgs:
 			a.horde = value.to_int()
 		elif arg.begins_with("--stage-hop="):
 			a.stage_hop = value.to_float()
+		elif arg == "--forge-test":
+			a.forge_test = true
 		elif arg == "--loot-test":
 			a.loot_test = true
 		elif arg == "--flame-test":

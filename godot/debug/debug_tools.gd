@@ -51,6 +51,14 @@ static func setup_run(world: World, me: Player, args: LaunchArgs) -> void:
 		for i in 6:
 			var g := world.spawner.spawn_at(world, &"grunt", world.nav.nearest_walkable(me.pos + Vector2(-5.0 - i * 6.0, 0.0)))
 			g.hp = 1.0
+	# --forge-test：目前的地圖都沒放鍛造祭壇，截圖確認鍛造面板時在旁邊擺一座，背包放兩把同底、各帶詞條的紫武器（站著按 F 開背包就看得到）
+	if args.forge_test:
+		var forge := Forge.new(world, world.nav.nearest_walkable(me.pos + Vector2(1.5, 0.0)))
+		world.add_entity(forge)
+		world.forges.append(forge)
+		var ids: Array = WeaponDropDefs.AFFIXES.keys()
+		for i in 2:
+			me.add_weapon({"uid": StringName("forge_test_%d" % i), "base": &"swordShield", "rarity": &"purple", "affixes": Array([ids[i * 2], ids[i * 2 + 1]], TYPE_STRING_NAME, &"", null)})
 	# --flame-test：畫面上方 5 單位放一隻開打的守墓人（flame_test_step 讓它一直噴火）
 	if args.flame_test:
 		var gk := world.spawner.spawn_at(world, &"gravekeeper", world.nav.nearest_walkable(me.pos + Vector2(-1.0, -1.0).normalized() * 5.0))
