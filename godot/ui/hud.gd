@@ -191,6 +191,7 @@ func _open_settings(opener: Control) -> void:
 
 # 主選單：打開時連線面板搬到多人頁，關掉時搬回暫停畫面
 func show_title(on: bool, page: StringName = &"home") -> void:
+	_in_title = on
 	main_menu.visible = on
 	class_select.close()   # 大廳的選角畫面由 main.gd 依連線狀態再打開
 	main_menu.show_page(page)
@@ -202,12 +203,21 @@ func show_title(on: bool, page: StringName = &"home") -> void:
 		net_panel.visible = true
 
 
+var _play := Control.new()   # 遊戲中的介面那一層（_init）
+var _in_title := false        # 在主選單流程裡（show_title）：從主選單打開的設定頁也算，遊戲中的介面一起藏
+
+
 # 在建構時就建好介面（不等 _ready），HUD 一建立就能更新與接收事件
 func _init() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	# 遊戲中的介面（血條、小地圖、技能欄、骰子配件、背包…）放一層：主選單、選角開著時整層藏起來
+	# （試玩 2026-11-26：主選單背後透出血條、小地圖、技能欄，像疊錯層）；過場、結算、選單、讀取在這層上面
+	_play.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_play)
 
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,13 +225,13 @@ func _init() -> void:
 	mat.shader = Shader.new()
 	mat.shader.code = VIGNETTE_SHADER
 	_vignette.material = mat
-	root.add_child(_vignette)
-	root.add_child(threat_marks)   # 在血條、名牌與場上文字底下
-	root.add_child(health_bars)   # 在名牌與場上文字底下
-	root.add_child(_tags)
-	root.add_child(_world_labels)
-	root.add_child(interact_list)
-	root.add_child(_floaters)
+	_play.add_child(_vignette)
+	_play.add_child(threat_marks)   # 在血條、名牌與場上文字底下
+	_play.add_child(health_bars)   # 在名牌與場上文字底下
+	_play.add_child(_tags)
+	_play.add_child(_world_labels)
+	_play.add_child(interact_list)
+	_play.add_child(_floaters)
 
 	# 左上：血條、武器、靈魂、金幣（操作說明只在暫停畫面）
 	var tl := _top_left
@@ -237,7 +247,7 @@ func _init() -> void:
 	tl.add_child(_souls)
 	tl.add_child(_coins)
 	_hp.root.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN   # 武器名稱較寬時血條不跟著拉長
-	root.add_child(tl)
+	_play.add_child(tl)
 
 	# 右上：波次、擊殺、時間、FPS、版號
 	var tr := _top_right
@@ -252,7 +262,7 @@ func _init() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		tr.add_child(l)
 	_fps.modulate.a = 0.6
-	root.add_child(tr)
+	_play.add_child(tr)
 
 	# 上方中央：挖墳進度條，下面是 Boss 血條（兩個都有時往下排）
 	var top := VBoxContainer.new()
@@ -281,24 +291,24 @@ func _init() -> void:
 	_boss_box.add_child(_boss.root)
 	_boss_box.visible = false
 	top.add_child(_boss_box)
-	root.add_child(top)
+	_play.add_child(top)
 
 	# 左上、血條與武器名稱下面：武器測試場的測試面板（Esc 回主選單）；畫面中央的立即復活
 	test_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	test_panel.visible = false
-	root.add_child(test_panel)
+	_play.add_child(test_panel)
 	revive_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	revive_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	revive_button.grow_vertical = Control.GROW_DIRECTION_BOTH
 	revive_button.pressed.connect(practice_revive.emit)
 	revive_button.visible = false
-	root.add_child(revive_button)
+	_play.add_child(revive_button)
 
 	# 下方中央：技能欄
 	_skill_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 20)
 	_skill_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_skill_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(_skill_bar)
+	_play.add_child(_skill_bar)
 
 	# 遺物的 N 選 1：打開時自動打開背包，卡片直排在背包（含腳邊框）左邊、上下置中（位置每幀算，_place_relic）
 	relic_panel.visibility_changed.connect(_on_relic_visibility)
@@ -307,31 +317,31 @@ func _init() -> void:
 	hints.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, int(HINT_BOTTOM))
 	hints.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(hints)
-	root.add_child(relic_panel)
-	root.add_child(dice_props)   # 擲骰、選獎勵的遮罩蓋在它上面
-	root.add_child(dice_panel)
+	_play.add_child(hints)
+	_play.add_child(relic_panel)
+	_play.add_child(dice_props)   # 擲骰、選獎勵的遮罩蓋在它上面
+	_play.add_child(dice_panel)
 	dice_panel.hints = hints   # 擲骰、獎勵、刻面的操作說明也只教一次（同一份看過的紀錄）
 
 	# 左側中央：屬性面板（Tab 開關）
 	_stats_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	_stats_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_stats_panel.visible = false
-	root.add_child(_stats_panel)
+	_play.add_child(_stats_panel)
 
 	# 右側中央：背包（I 開關，D3）
 	# 對比頁 A：貼著畫面右邊、上下撐滿（中間內容太長就用滾輪捲），左半邊照常看得到戰場
 	inventory_panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 	inventory_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	inventory_panel.visible = false
-	root.add_child(inventory_panel)
+	_play.add_child(inventory_panel)
 	# 骰子模式：同一個位置放「骰子與武器」面板（背包打不開）
 	dice_loadout.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
 	dice_loadout.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	dice_loadout.grow_vertical = Control.GROW_DIRECTION_BOTH
 	dice_loadout.visibility_changed.connect(func() -> void: _top_right.visible = not dice_loadout.visible)   # 同背包：右上的小地圖與字藏起來
-	root.add_child(dice_loadout)
-	root.add_child(inventory_panel.feet_panel)   # 腳邊框：浮在背包左邊，位置由背包每幀算
+	_play.add_child(dice_loadout)
+	_play.add_child(inventory_panel.feet_panel)   # 腳邊框：浮在背包左邊，位置由背包每幀算
 	inventory_panel.feet_avoid = _skill_bar
 	inventory_panel.forge = forge_panel
 	inventory_panel.visibility_changed.connect(func() -> void:
@@ -339,7 +349,7 @@ func _init() -> void:
 		if not inventory_panel.visible:
 			_relic_bag = false)   # 玩家自己關了背包（Tab），之後選完遺物不再幫他開關
 	forge_panel.bag = inventory_panel
-	root.add_child(forge_panel)
+	_play.add_child(forge_panel)
 
 	# 橫幅（畫面 22% 高處）
 	_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -348,7 +358,7 @@ func _init() -> void:
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banner.modulate.a = 0.0
-	root.add_child(_banner)
+	_play.add_child(_banner)
 	root.add_child(level_transition)   # 蓋在場上的介面與橫幅上面、結算與選單下面
 
 	result_panel.copy_requested.connect(copy_report)
@@ -563,6 +573,7 @@ func _update_menu_nav() -> void:
 
 
 func _process(delta: float) -> void:
+	_play.visible = not (_in_title or main_menu.visible or class_select.visible)
 	if _pause_nav != null:
 		_update_menu_nav()
 	var frame_seconds := _frame_clock.tick(delta)
@@ -822,6 +833,9 @@ func _on_event(name: String, p: Dictionary) -> void:
 				_floaters.spawn(local_player(), "+%d 金幣" % p.amount, &"coin")
 		"level:leaving":
 			level_transition.start(p.cover, world)
+		"dice:carved":   # 刻完面板直接關掉：橫幅告訴自己刻上了什麼、刻在第幾顆
+			if me != null and p.get("player_id", -1) == me.id and p.has("face_id"):
+				_show_banner("刻上了：%s（第 %d 顆骰子）" % [DiceDefs.name_of(StringName(p.face_id)), int(p.slot) + 1], false, UiKit.GOLD)
 		"stage:started":
 			level_transition.set_card(world, p.floor, p.stage, p.difficulty, p.get("reward", ""))
 			var reward: String = p.get("reward", "")

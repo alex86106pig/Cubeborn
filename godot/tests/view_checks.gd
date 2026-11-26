@@ -358,6 +358,9 @@ static func _check_menu_keys(hud: Variant) -> String:
 	if menu.nav.frame.visible or menu._active():
 		return "選角開著時主選單的金框應收起、不收鍵盤：框 %s" % menu.nav.frame.visible
 	hud.show_title(false)
+	hud._process(0.0)
+	if not hud._play.visible:
+		return "主選單與選角都關掉後遊戲中的介面應回來"
 	cs.open_single()
 	cs.selected = ClassDefs.ORDER[0]
 	cs._refresh()
@@ -602,6 +605,9 @@ static func _check_main_menu(hud: Variant) -> String:
 	hud.show_title(true)
 	if not menu.visible or menu.page != &"home" or hud._pause.visible:
 		return "show_title 後應顯示主選單首頁、暫停畫面隱藏"
+	hud._process(0.0)   # 遊戲中的介面整層藏起來（2026-11-26 試玩：主選單背後透出血條、小地圖、技能欄）
+	if hud._play.visible:
+		return "主選單開著時遊戲中的介面（血條、小地圖、技能欄）應整層藏起來"
 	# 桌遊風格（YangHsu 2026-11-26：所有畫面統一）：按鈕是卡紙底、墨色字，選角與面板是木頭底，不再有深藍
 	var nb := (menu.single_button as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
 	var cs_panel := ClassSelect.PANEL_BG
@@ -725,7 +731,8 @@ static func check_settings() -> String:
 	var view := WorldView.new()
 	view._setup_environment()   # 太陽（不在場景樹裡不會跑 _ready）
 	var snd: Node = _sound_script().new()   # 不進場景樹（_ready 要 GameEvents，check.gd 沒有 autoload）；匯流排在 _init 就接好
-	var err := _check_settings(hud, view, snd, w)
+	await (Engine.get_main_loop() as SceneTree).process_frame   # 等 HUD 真的進到場景樹：設定頁的鍵盤看 is_visible_in_tree（_initialize 那一幀還沒進）
+	var err: String = await _check_settings(hud, view, snd, w)
 	for n: Node in [snd._sfx, snd._music, snd]:   # 播放器在 _ready 才掛上去，沒進場景樹要自己釋放
 		n.free()
 	view.free()
@@ -743,6 +750,9 @@ static func _check_settings(hud: Variant, view: WorldView, snd: Variant, w: Worl
 	hud.main_menu.settings_button.pressed.emit()
 	if not panel.visible or hud.main_menu.visible:
 		return "主選單「設定」應打開設定頁、收起主選單（畫面上只有一層壓黑）"
+	hud._process(0.0)
+	if hud._play.visible:
+		return "從主選單打開的設定頁背後也不該有遊戲中的介面（血條、小地圖、技能欄）"
 	hud.main_menu._process(0.0)
 	if hud.main_menu.nav.frame.visible:
 		return "設定頁開著時主選單的金框應收起（框是 top_level，主選單藏起來它不會跟著藏）"
@@ -763,6 +773,28 @@ static func _check_settings(hud: Variant, view: WorldView, snd: Variant, w: Worl
 	if panel.values.ui_scale != SettingsPanel.UI_SCALES[0] or SettingsPanel.scale_index(1.04) != SettingsPanel.UI_SCALES.find(1.0):
 		return "介面大小檔位不對：%s / %d" % [panel.values.ui_scale, SettingsPanel.scale_index(1.04)]
 	panel.set_value("ui_scale", 1.0)
+	# 鍵盤（2026-11-26 試玩：設定頁用鍵盤看不到選到哪一項）：W / S 換行、框框跟著，A / D 拉滑桿，F 切開關
+	var row_of := func(c: Control) -> int: return panel._acts.find(c)
+	await (Engine.get_main_loop() as SceneTree).process_frame   # 設定頁這一幀才打開：等排版算好各行的位置（W / S 照畫面上下找）
+	panel.nav.sel = row_of.call(panel.ui_scale_slider)
+	var scale_before: float = panel.values.ui_scale
+	panel.handle_key(_key(KEY_D))
+	var scale_after: float = panel.values.ui_scale
+	panel.handle_key(_key(KEY_S))
+	var on_master: bool = panel.nav.sel == row_of.call(panel.sliders.master)
+	panel.handle_key(_key(KEY_A))
+	var master_after: float = panel.values.master
+	panel.nav.sel = row_of.call(panel.toggles.shadows)
+	var shadows_before: bool = panel.values.shadows
+	panel.handle_key(_key(KEY_F))
+	var shadows_after: bool = panel.values.shadows
+	panel._process(0.0)
+	var framed: bool = panel.nav.frame.visible
+	panel.set_value("ui_scale", scale_before)
+	panel.set_value("master", 1.0)
+	panel.set_value("shadows", shadows_before)
+	if scale_after <= scale_before or not on_master or not is_equal_approx(master_after, 0.95) or shadows_after == shadows_before or not framed:
+		return "設定頁鍵盤：D 應拉大介面（%s → %s）、S 換到總音量（%s）、A 調小 5%%（%.2f）、F 切陰影（%s → %s）、框框看得到（%s）" % [scale_before, scale_after, on_master, master_after, shadows_before, shadows_after, framed]
 	panel.back_button.pressed.emit()
 	if panel.visible or not hud.main_menu.visible:
 		return "設定頁按返回應回到主選單"

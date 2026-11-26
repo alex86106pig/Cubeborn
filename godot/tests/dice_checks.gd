@@ -372,6 +372,9 @@ static func check_dice_growth() -> String:
 	_run(w, _op_cmd([InputCmd.OP_DICE_CARVE, 0, 5, pick]), 1)
 	if s.pool[0][5] != cands[pick] or s.wdice[0][5] != cands[pick] or w.dice.phase != DiceRun.EXPLORE:
 		return "刻在第 1 顆第 6 面應是 %s（武器骰也改到）：%s、%s" % [cands[pick], s.pool[0][5], w.dice.phase]
+	var carved_ev := _named(w.events, "dice:carved")   # 畫面跳「刻上了」要知道刻了什麼、第幾顆（2026-11-26 試玩：刻完畫面直接關、不知道刻到沒）
+	if carved_ev.is_empty() or carved_ev[-1].get("slot", -1) != 0 or carved_ev[-1].get("face", -1) != 5 or carved_ev[-1].get("face_id", "") != String(cands[pick]):
+		return "刻好面的事件應帶 slot 0、face 5、face_id %s：%s" % [cands[pick], carved_ev]
 	if s.wdice[1][5] == cands[pick] and DiceDefs.weapon_die(p.weapon_id)[5] != cands[pick]:
 		return "刻面只改那一顆，不該改到其他武器骰"
 	# 刻效果面
@@ -1740,6 +1743,24 @@ static func check_dice_inspect() -> String:
 		dp._picked = false
 		dp._hover_offer = 0
 		dp.refresh(w, p, 0.05)
+	# 滑鼠點卡片：卡片剛跳出來 REWARD_CLICK_GRACE 內不算（清場時還在連點左鍵攻擊，2026-11-26 試玩卡片一出來就被點掉），過了才算
+	if err == "":
+		var clicks: Array = []
+		dp.op_requested.connect(func(op: Array) -> void: clicks.append(op))
+		var slots: Array = dp._reward_cards.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion())
+		var card := (slots[0] as Control).get_child(0) as Control
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		dp._picked = false
+		dp._reward_at = Time.get_ticks_msec()
+		card.gui_input.emit(click)
+		var early := clicks.duplicate()
+		dp._reward_at = Time.get_ticks_msec() - int(DiceDefs.REWARD_CLICK_GRACE * 1000.0) - 1
+		card.gui_input.emit(click)
+		if not early.is_empty() or clicks != [[InputCmd.OP_DICE_REWARD, 0]]:
+			err = "獎勵卡剛跳出來 %.1f 秒內點卡片不該選（%s），過了才選第 1 張（%s）" % [DiceDefs.REWARD_CLICK_GRACE, early, clicks]
+		dp._picked = false
 	# 直式桌遊卡（2026-11-24 選方案 2）：指著的那張抬起來、其他的放下；數值道具卡畫效果圖示（道具沒有自己的圖）
 	if err == "":
 		var slots: Array = dp._reward_cards.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion())

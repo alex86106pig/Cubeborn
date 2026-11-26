@@ -33,7 +33,7 @@ const DIM := Color(0.06, 0.04, 0.02, 0.62)
 var _overlay := Control.new()     # 擲骰、倒數、獎勵時蓋住畫面（擋住滑鼠）
 var _roll_box := VBoxContainer.new()
 var _title := UiKit.label("", UiKit.FONT_HEADING, UiKit.GOLD)
-var _timer_bg := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(560, 8))
+var _timer_bg := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(560, 16))   # 原本 8 高，試玩時兩次沒注意到快到時間（2026-11-26）
 var _timer_fill := UiKit.rect(Color("e8963a"))   # 不給最小尺寸：寬度每幀照剩下的秒數設
 var _dice_row := HBoxContainer.new()
 var _hint := UiKit.label("", UiKit.FONT_NOTE, Color(1, 1, 1, 0.75))
@@ -95,6 +95,7 @@ var _fight_t := 0.0
 var _cand_key := []
 var _offer_key := []
 var _picked := false
+var _reward_at := 0               # 進選獎勵的時間（毫秒）：REWARD_CLICK_GRACE 內滑鼠點卡片不算
 var _last_phase: StringName = &""
 # 物理擲骰（DiceTable）：main.gd 開 physics；擲法看設定頁 dice_cup（骰盅 / 蓄力條，即時切換）
 var physics := false
@@ -469,6 +470,7 @@ func refresh(world: World, me: Player, dt: float) -> void:
 			_fight_t = FIGHT_FLASH   # 倒數完閃「開打！」
 		if phase == DiceRun.REWARD:
 			_picked = false
+			_reward_at = Time.get_ticks_msec()
 		if phase == DiceRun.ROLL:
 			_table_round = ""
 			if world_table:   # 每次進擲骰擺一次（同一輪換人不搬，大家看同一個骰盤）
@@ -534,6 +536,8 @@ func _show_roll(world: World, dice: DiceRun, p: Player, dt: float) -> void:
 		_title.text = "輪到%s擲骰" % who   # 第幾場、一般 / 菁英在上方階段條與遭遇卡，武器在左下角色卡
 	_timer_fill.size = Vector2(_timer_bg.custom_minimum_size.x * clampf(dice.timer / DiceDefs.ROLL_TIME, 0.0, 1.0), _timer_bg.custom_minimum_size.y)
 	_timer_fill.visible = phase == DiceRun.ROLL and not dice.waiting
+	var hurry := dice.timer <= DiceDefs.ROLL_HURRY   # 快到時間：變紅、一閃一閃
+	_timer_fill.color = Color(UiKit.ALERT, 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() / 1000.0 * TAU * 2.0))) if hurry else Color("e8963a")
 	table.visible = physics
 	_dice_row.visible = not physics
 	_charge_bg.get_parent().visible = physics and not table.cup_mode
@@ -911,7 +915,8 @@ func _offer_card(i: int, o: Dictionary, me: Player) -> Control:
 		_paint_cards())
 	card.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			pick(i)
+			if Time.get_ticks_msec() - _reward_at >= DiceDefs.REWARD_CLICK_GRACE * 1000.0:   # 剛跳出來時還在連點攻擊的那幾下不算（試玩 2026-11-26：清場連點左鍵，卡片一出來就被點掉）
+				pick(i)
 			card.accept_event())
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 8)

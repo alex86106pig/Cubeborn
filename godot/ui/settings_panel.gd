@@ -34,6 +34,9 @@ var sliders: Dictionary = {}   # "master" / "music" / "sfx" → HSlider
 var _percent: Dictionary = {}  # 同上 → 百分比文字
 var ui_scale_slider := HSlider.new()   # 介面大小：值是 UI_SCALES 的索引
 var _ui_scale_label := UiKit.label("", UiKit.FONT_BODY)
+var nav: MenuNav   # 鍵盤（試玩 2026-11-26：設定頁用鍵盤看不到選到哪一項）：W / S 換行、A / D 拉滑桿、F 切開關 / 按返回
+var _rows: Array[Control] = []    # 照畫面由上往下：框框照這一行擺
+var _acts: Array[Control] = []    # 同一行實際操作的控制項（開關、滑桿、返回）
 
 
 func _init() -> void:
@@ -61,12 +64,15 @@ func _init() -> void:
 		t.toggled.connect(func(on: bool) -> void: set_value(key, on))
 		toggles[key] = t
 		rows.add_child(t)
+		_add_row(t, t)
 	ui_scale_slider.max_value = UI_SCALES.size() - 1
 	ui_scale_slider.step = 1.0
 	ui_scale_slider.tick_count = UI_SCALES.size()
 	ui_scale_slider.ticks_on_borders = true
 	ui_scale_slider.value_changed.connect(func(i: float) -> void: set_value("ui_scale", UI_SCALES[int(i)]))
-	rows.add_child(_slider_row("介面大小", ui_scale_slider, _ui_scale_label))
+	var scale_row := _slider_row("介面大小", ui_scale_slider, _ui_scale_label)
+	rows.add_child(scale_row)
+	_add_row(scale_row, ui_scale_slider)
 	rows.add_child(_centered(UiKit.label("音量", UiKit.FONT_HEADING, UiKit.GOLD, 2)))
 	for key: String in VOLUME_NAMES:
 		var sl := HSlider.new()
@@ -76,7 +82,9 @@ func _init() -> void:
 		var pct := UiKit.label("", UiKit.FONT_BODY)
 		sliders[key] = sl
 		_percent[key] = pct
-		rows.add_child(_slider_row(VOLUME_NAMES[key], sl, pct))
+		var vol_row := _slider_row(VOLUME_NAMES[key], sl, pct)
+		rows.add_child(vol_row)
+		_add_row(vol_row, sl)
 	rows.add_child(_centered(UiKit.label("玩法（測試）", UiKit.FONT_HEADING, UiKit.GOLD, 2)))
 	for key: String in GAME_TOGGLES:
 		var t := CheckButton.new()
@@ -88,12 +96,27 @@ func _init() -> void:
 		t.toggled.connect(func(on: bool) -> void: set_value(key, on))
 		toggles[key] = t
 		rows.add_child(t)
+		_add_row(t, t)
 	box.add_child(rows)
 	box.add_child(_centered(UiKit.label("光源 = 精英怪、稀有武器、出口的光；內顯畫面卡頓時可以關掉陰影或光源試試", UiKit.FONT_NOTE, Color(1, 1, 1, 0.7), 1)))
 	back_button.pressed.connect(close)
 	box.add_child(back_button)
+	_add_row(back_button, back_button)
 	add_child(box)
+	nav = MenuNav.new(self)
 	_refresh()
+
+
+func _add_row(row: Control, act: Control) -> void:
+	_rows.append(row)
+	_acts.append(act)
+
+
+func _process(_dt: float) -> void:
+	if visible:
+		nav.refresh(_rows)
+	else:
+		nav.hide()
 
 
 # 開著時 Esc 只關設定頁（不要同時切換暫停）
@@ -101,6 +124,36 @@ func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed(&"pause"):
 		close()
 		get_viewport().set_input_as_handled()
+		return
+	if visible and handle_key(event):
+		get_viewport().set_input_as_handled()
+
+
+# 鍵盤：W / S 換行，A / D 拉滑桿（一格 step），F 切開關、按返回；處理了回傳 true
+func handle_key(event: InputEvent) -> bool:
+	if MenuNav.typing(get_viewport()):
+		return false
+	var dir := MenuNav.dir_of(event)
+	if dir.y != 0:
+		nav.sel = MenuNav.step(_rows, nav.sel, dir)
+		nav.refresh(_rows)
+		return true
+	nav.sel = MenuNav.step(_rows, nav.sel, Vector2i.ZERO)
+	if nav.sel < 0:
+		return false
+	var act := _acts[nav.sel]
+	if dir.x != 0:
+		if act is Slider:
+			var sl := act as Slider
+			sl.value = clampf(sl.value + maxf(sl.step, 0.05) * dir.x, sl.min_value, sl.max_value)   # 發 value_changed → set_value
+		return true
+	if MenuNav.is_confirm(event):
+		if act is CheckButton:
+			(act as CheckButton).button_pressed = not (act as CheckButton).button_pressed   # 發 toggled → set_value
+		elif act is BaseButton:
+			(act as BaseButton).pressed.emit()
+		return true
+	return false
 
 
 func close() -> void:

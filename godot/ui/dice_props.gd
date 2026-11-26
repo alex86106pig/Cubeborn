@@ -306,8 +306,9 @@ class PhaseTrack extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(LEFT, 6, W, 28)
-		draw_style_box(DiceProps.paper_box(Color(0.14, 0.10, 0.07, 0.85), Color("8a6240"), 2), r)
+		# 木頭底包住點與下面的名稱：原本只墊在點那一條，名稱底下是透明的，場景裡的遭遇卡會從字後面透出來（試玩 2026-11-26「菁英 ×6」蓋住「獎勵」）
+		var r := Rect2(LEFT, 4, W, H - 2.0)
+		draw_style_box(UiKit.wood_box(0.92), r)
 		draw_line(Vector2(_x(0), 20), Vector2(_x(STEPS.size() - 1), 20), Color("5a4532"), 3.0)
 		for i in STEPS.size():
 			if i == step:
@@ -411,8 +412,10 @@ class FlyChip extends Control:
 		draw_string(get_theme_default_font(), Vector2(0, c.y + 7.0), text, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 20, Color.WHITE)
 
 
-# 右鍵卡上的冷卻：從上往下蓋一層暗色（剩下的比例），中間寫剩幾秒
+# 右鍵卡上的冷卻：從上往下蓋一層暗色（剩下的比例），右上角一枚深色圓章寫剩幾秒
+# （原本寫在正中間，跟技能名疊在一起看不清楚，試玩 2026-11-26）
 class CdMask extends Control:
+	const BADGE_R := 17.0
 	var ratio := 0.0
 	var left := 0.0
 
@@ -429,7 +432,10 @@ class CdMask extends Control:
 	func _draw() -> void:
 		if ratio <= 0.0:
 			return
-		draw_rect(Rect2(0, 0, size.x, size.y * ratio), Color(0.1, 0.07, 0.04, 0.55))
+		draw_rect(Rect2(0, 0, size.x, size.y * ratio), Color(0.1, 0.07, 0.04, 0.4))
 		var font := get_theme_default_font()
-		var t := "%.1f" % left if left < 10.0 else str(ceili(left))
-		draw_string(font, Vector2(0, size.y / 2.0 + 10.0), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color.WHITE)
+		var t := "%.1f" % (ceilf(left * 10.0) / 10.0) if left < 10.0 else str(ceili(left))   # 無條件進位：剩 0.04 秒不寫「0.0」
+		var c := Vector2(size.x - BADGE_R - 4.0, BADGE_R + 4.0)
+		draw_circle(c, BADGE_R, Color(0.1, 0.07, 0.04, 0.92))
+		draw_arc(c, BADGE_R, 0.0, TAU, 32, UiKit.GOLD, 2.0, true)
+		draw_string(font, Vector2(c.x - BADGE_R, c.y + 7.0), t, HORIZONTAL_ALIGNMENT_CENTER, BADGE_R * 2.0, 18, Color.WHITE)

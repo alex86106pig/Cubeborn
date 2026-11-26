@@ -541,8 +541,8 @@ func _op(world: World, p: Player, op: Array) -> void:
 			return
 		InputCmd.OP_DICE_CARVE:
 			if phase == REWARD and not s.carve.is_empty() and op.size() > 3:
-				if _carve(p, s, int(op[1]), int(op[2]), int(op[3])):
-					world.emit_event("dice:carved", {"player_id": p.id})
+				if _carve(p, s, int(op[1]), int(op[2]), int(op[3])):   # slot / face / face_id：畫面跳「刻上了」（試玩 2026-11-26：刻完畫面直接關、不知道刻到沒）
+					world.emit_event("dice:carved", {"player_id": p.id, "slot": int(op[1]), "face": int(op[2]), "face_id": String((s.pool[int(op[1])] as Array)[int(op[2])])})
 					_end_reward_if_done(world)
 			return
 		InputCmd.OP_DICE_CARRY:
