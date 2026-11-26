@@ -1855,8 +1855,40 @@ static func check_dice_figure() -> String:
 
 
 # 隔著牆要繞路的怪不拉進這一場（繞的路出了霧牆會卡在圈邊，近戰打不到、這一場打不完）：
-# 直線 MERGE_RANGE 內、走過去超過的怪群不併；隔牆 notice_close 內不會發現（一般模式照舊會），空地上一樣近會
+# 直線 MERGE_RANGE 內、走過去超過 MERGE_PATH 的怪群不併；併進來的怪走向玩家的路不穿出這一場的霧牆；
+# 隔牆 notice_close 內不會發現（一般模式照舊會），空地上一樣近會
 static func check_dice_reach() -> String:
+	# 實際地圖照遊戲流程一群群碰（舊版路長只看 22：種子 1 的 1-1、5 的 1-5、7 的 1-3 有怪要繞出霧牆，2026-11-26 量）
+	for c: Array in [[1, 0], [5, 4], [7, 2]]:
+		var wr := World.new()
+		_worlds.append(wr)
+		wr.dice = DiceRun.new()
+		wr.reset(c[0])
+		for k in c[1]:
+			wr.next_stage(&"")
+		var pr: Player = wr.player_list[0]
+		for i in wr.packs.size():
+			var pk: Dictionary = wr.packs[i]
+			var first: Enemy = null
+			for id: int in pk.ids:
+				var e := wr.entities.get(id) as Enemy
+				if e != null and not e.is_dead:
+					first = e
+					break
+			if pk.awake or first == null:
+				continue
+			pr.pos = wr.nav.nearest_walkable((pk.center as Vector2) + Vector2(0, 3))
+			wr.alert_pack(i, first, pr)
+			for id in wr.dice.foes:
+				var e := wr.entities.get(id) as Enemy
+				for pt in wr.nav.find_path(e.pos, pr.pos):
+					if pt.distance_to(wr.dice.arena_center) > wr.dice.arena_radius:
+						return "種子 %d 第 %d 小關碰群 %d：%s 走向玩家的路穿出霧牆（離圈心 %.1f、半徑 %.1f），會被推回圈邊卡住" % [c[0], c[1] + 1, i, e.type, pt.distance_to(wr.dice.arena_center), wr.dice.arena_radius]
+			for id in wr.dice.foes:   # 這一場打完：怪都倒、回到逛地圖
+				(wr.entities.get(id) as Enemy).is_dead = true
+			wr.dice.foes.clear()
+			wr.dice.phase = DiceRun.EXPLORE
+			wr.dice.arena_radius = 0.0
 	var found := false
 	for seed_value in range(1, 21):
 		var w := World.new()
@@ -1869,7 +1901,7 @@ static func check_dice_reach() -> String:
 			var center: Vector2 = a.center
 			for j in w.packs.size():
 				var b: Dictionary = w.packs[j]
-				if j == i or center.distance_to(b.center) > DiceDefs.MERGE_RANGE or w.nav.path_length(center, b.center) <= DiceDefs.MERGE_RANGE * 1.5:
+				if j == i or center.distance_to(b.center) > DiceDefs.MERGE_RANGE or w.nav.path_length(center, b.center) <= DiceDefs.MERGE_PATH:
 					continue
 				var first := w.entities.get(a.ids[0]) as Enemy
 				p.pos = w.nav.nearest_walkable(center + Vector2(0, 3))

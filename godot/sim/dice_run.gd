@@ -1,5 +1,5 @@
 # 骰子模式的一局（World.dice；一般模式是 null，docs/系統說明.md §55）：
-#   逛地圖 → 怪群發現玩家 / Boss 開追（附近 MERGE_RANGE 內的怪群一起醒、併成一場）→ 暫停、照 world.player_list 輪流擲骰
+#   逛地圖 → 怪群發現玩家 / Boss 開追（附近 MERGE_RANGE 內、路不出霧牆的怪群一起醒、併成一場）→ 暫停、照 world.player_list 輪流擲骰
 #   → 3、2、1 → 戰鬥 → 這一場的怪全倒 → 清場（CLEAR_TIME 秒，世界照常動：怪倒完、武器掉出來）→ 重擲券 +1、4 選 1 獎勵（暫停）→ 逛地圖
 #   每一場都擲（YangHsu 2026-11-19 改回構想的流程）；重擲券（charges）是擲骰時免費重擲用完後，再丟沒留的花 1 張
 # 擲骰、倒數、選獎勵時 World.step 只跑這裡（step_frozen），其他實體都停住。骰子的結果先決定好（world.rng），畫面照 roll_seq 播動畫
@@ -237,7 +237,8 @@ func on_alert(world: World, ids: Array) -> void:
 		_open_fight(world)
 
 
-# 這一場的怪附近（中心 MERGE_RANGE 內、走得到）還沒醒的怪群一起叫醒、併進這一場（YangHsu 2026-11-19：一關 2~3 場、每場大一點，每場都擲骰才不會擲到累）
+# 這一場的怪附近（中心 MERGE_RANGE 內、路 MERGE_PATH 內）還沒醒的怪群一起叫醒、併進這一場（YangHsu 2026-11-19：一關 2~3 場、每場大一點，每場都擲骰才不會擲到累）；
+# 併進來的怪走向玩家的路要在這一場的霧牆圈內（照 _arena_fit 算，跟 _make_arena 同一套）：會穿出去的那群不併、圈重算到沒有為止
 func _merge_nearby(world: World) -> void:
 	var center := Vector2.ZERO
 	var n := 0
@@ -253,20 +254,54 @@ func _merge_nearby(world: World) -> void:
 	for p in world.player_list:
 		if not p.is_dead and (target == null or p.pos.distance_squared_to(center) < target.pos.distance_squared_to(center)):
 			target = p
-	_merging = true
+	var picked: Array[int] = []
 	for i in world.packs.size():
 		var pk: Dictionary = world.packs[i]
-		if pk.awake or (pk.center as Vector2).distance_to(center) > DiceDefs.MERGE_RANGE or world.nav.path_length(center, pk.center) > DiceDefs.MERGE_RANGE:
+		if pk.awake or (pk.center as Vector2).distance_to(center) > DiceDefs.MERGE_RANGE or world.nav.path_length(center, pk.center) > DiceDefs.MERGE_PATH:
 			continue
-		var first: Enemy = null
-		for id: int in pk.ids:
-			var e := world.entities.get(id) as Enemy
-			if e != null and not e.is_dead:
-				first = e
-				break
-		if first != null:
-			world.alert_pack(i, first, target)
+		if not _pack_alive(world, i).is_empty():
+			picked.append(i)
+	if target != null:
+		var changed := true
+		while changed and not picked.is_empty():
+			changed = false
+			var bodies: Array[Entity] = []
+			for id in foes:
+				var e := world.entities.get(id) as Enemy
+				if e != null and not e.is_dead:
+					bodies.append(e)
+			for i in picked:
+				for e in _pack_alive(world, i):
+					bodies.append(e)
+			bodies.append(target)
+			var fit := _arena_fit(bodies, false)
+			for k in range(picked.size() - 1, -1, -1):
+				for e in _pack_alive(world, picked[k]):
+					if _path_leaves(world, e.pos, target.pos, fit[0], fit[1]):
+						picked.remove_at(k)
+						changed = true
+						break
+	_merging = true
+	for i in picked:
+		world.alert_pack(i, _pack_alive(world, i)[0], target)
 	_merging = false
+
+
+func _pack_alive(world: World, i: int) -> Array[Enemy]:
+	var out: Array[Enemy] = []
+	for id: int in world.packs[i].ids:
+		var e := world.entities.get(id) as Enemy
+		if e != null and not e.is_dead:
+			out.append(e)
+	return out
+
+
+# 從 a 走到 b 的路有沒有一點在圈（中心 c、半徑 r）外
+static func _path_leaves(world: World, a: Vector2, b: Vector2, c: Vector2, r: float) -> bool:
+	for pt in world.nav.find_path(a, b):
+		if pt.distance_to(c) > r:
+			return true
+	return false
 
 
 # 打到一半生出來的怪（World.add_enemy：召喚詞條、蟲巢、孵蛋、Boss 叫手下…）：生在霧牆圈內的也算這一場的怪（要打死才選獎勵、被霧牆關在圈內）
@@ -1006,30 +1041,38 @@ func revive_downed(world: World) -> void:
 
 # 開一場：圈住這一場的怪與活著的玩家（再留 ARENA_MARGIN），夾在 ARENA_MIN~MAX；有 Boss 直接 ARENA_MAX
 func _make_arena(world: World) -> void:
-	var c := Vector2.ZERO
-	var n := 0
+	var bodies: Array[Entity] = []
 	var boss := false
 	for id in foes:
 		var e := world.entities.get(id) as Enemy
 		if e != null and not e.is_dead:
-			c += e.pos
-			n += 1
+			bodies.append(e)
 			boss = boss or e.is_boss()
-	if n == 0:
+	if bodies.is_empty():
 		arena_radius = 0.0
 		return
-	c /= n
-	var r := 0.0
-	for id in foes:
-		var e := world.entities.get(id) as Enemy
-		if e != null and not e.is_dead:
-			r = maxf(r, e.pos.distance_to(c) + e.radius)
 	for p in world.player_list:
 		if can_roll(p):
-			r = maxf(r, p.pos.distance_to(c) + p.radius)
-	arena_center = c
-	arena_radius = DiceDefs.ARENA_MAX if boss else clampf(r + DiceDefs.ARENA_MARGIN, DiceDefs.ARENA_MIN, DiceDefs.ARENA_MAX)
-	world.emit_event("dice:arena", {"x": c.x, "z": c.y, "radius": arena_radius})
+			bodies.append(p)
+	var fit := _arena_fit(bodies, boss)
+	arena_center = fit[0]
+	arena_radius = fit[1]
+	world.emit_event("dice:arena", {"x": arena_center.x, "z": arena_center.y, "radius": arena_radius})
+
+
+# 霧牆圈：中心 = 怪的平均位置（玩家不算進中心），半徑圈住全部（怪與玩家）再留 ARENA_MARGIN，夾在 MIN~MAX；有 Boss 直接 MAX。回傳 [中心, 半徑]
+static func _arena_fit(bodies: Array[Entity], boss: bool) -> Array:
+	var c := Vector2.ZERO
+	var n := 0
+	for b in bodies:
+		if b is Enemy:
+			c += b.pos
+			n += 1
+	c /= maxi(n, 1)
+	var r := 0.0
+	for b in bodies:
+		r = maxf(r, b.pos.distance_to(c) + b.radius)
+	return [c, DiceDefs.ARENA_MAX if boss else clampf(r + DiceDefs.ARENA_MARGIN, DiceDefs.ARENA_MIN, DiceDefs.ARENA_MAX)]
 
 
 # 圈外的怪群不會發現玩家（World._update_packs、伏擊）；沒有霧牆時都算在圈裡
