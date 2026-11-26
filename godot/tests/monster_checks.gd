@@ -1645,6 +1645,21 @@ static func check_packs() -> String:
 				if (w.entities[id] as Enemy).dormant:
 					return "第 %d 群被打一隻，%d 號沒醒" % [i, id]
 			break
+	# 伏擊群被別的方式叫醒（alert_pack：骰子模式併進這一場、聽到打鬥）也要整圈爬出來、打得到
+	# （2026-11-26：只叫醒、沒解除 lurking，怪打得到人、人打不到怪，試玩被腐屍壓在牆角左鍵沒扣血）
+	var ambush_i := -1
+	for i in n:
+		if w.packs[i].ambush and not w.packs[i].awake:
+			ambush_i = i
+			break
+	if ambush_i < 0:
+		return "地圖上找不到還沒醒的伏擊群（散放改了，換地圖或種子）"
+	w.alert_pack(ambush_i, w.entities[w.packs[ambush_i].ids[0]], p)
+	_step(w, 90)   # 爬出來（spawn）
+	for id: int in w.packs[ambush_i].ids:
+		var e: Enemy = w.entities.get(id)
+		if e != null and not e.is_dead and (e.lurking or e.dormant or not e.can_be_hit()):
+			return "伏擊群被 alert_pack 叫醒後 %d 號應爬出來、打得到（lurking %s、dormant %s、can_be_hit %s）" % [id, e.lurking, e.dormant, e.can_be_hit()]
 	# 決定性：同種子散放的位置一樣
 	var w2 := _world(&"graveyard_a", true)
 	if w2.packs.size() != w.packs.size() or w2.packs[n - 1].center != w.packs[n - 1].center or w2.packs[-1].center != w.packs[-1].center:

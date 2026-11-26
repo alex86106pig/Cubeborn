@@ -1025,6 +1025,13 @@ func _update_ambush(i: int, c: Dictionary) -> void:
 				break
 	if target == null:
 		return
+	_unbury(i, target)
+
+
+# 伏擊群整圈爬出來（spawn 狀態）、面向 target：玩家走進群中心（_update_ambush），或被別的方式叫醒（alert_pack：骰子模式併進這一場、聽到打鬥）
+# 一定要解除 lurking：埋著的打不到、不能當目標（Enemy.is_dodging），只叫醒不解除會變成「怪打得到你、你打不到怪」（2026-11-26 試玩：被腐屍壓在牆角左鍵沒扣血）
+func _unbury(i: int, target: Entity) -> void:
+	var pk: Dictionary = packs[i]
 	pk.awake = true
 	for id: int in pk.ids:
 		var e := entities.get(id) as Enemy
@@ -1032,9 +1039,10 @@ func _update_ambush(i: int, c: Dictionary) -> void:
 			continue
 		e.lurking = false
 		e.dormant = false
-		e.facing = MathUtil.angle_to(e.pos, target.pos)
+		if target != null:
+			e.facing = MathUtil.angle_to(e.pos, target.pos)
 		e.fsm.change(&"spawn")
-	emit_event("pack:alerted", {"pack": i, "entity_id": pk.ids[0], "target_id": target.id, "ambush": true})
+	emit_event("pack:alerted", {"pack": i, "entity_id": pk.ids[0], "target_id": target.id if target != null else 0, "ambush": true})
 	if dice != null:
 		dice.on_alert(self, pk.ids)   # 骰子模式：伏擊爬出來也開一場
 
@@ -1121,6 +1129,9 @@ func wake_pack(i: int, first: Enemy = null, target: Entity = null) -> void:
 func alert_pack(i: int, first: Enemy, target: Entity) -> void:
 	var pk: Dictionary = packs[i]
 	if pk.awake:
+		return
+	if pk.get("ambush", false):   # 伏擊群：整圈爬出來（解除 lurking），不是直接醒
+		_unbury(i, target)
 		return
 	pk.awake = true
 	var c: Dictionary = MonsterRarityDefs.PACKS
