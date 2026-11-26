@@ -628,7 +628,17 @@ static func check_dice_physics() -> String:
 	table.set_faces(faces, &"swordShield")
 	await (Engine.get_main_loop() as SceneTree).physics_frame
 	var err := ""
-	for attempt in 2:
+	# 點骰子照骰子「現在」的位置：保留的那顆上一輪停在桌子中間、剛移進保留區就按下去，不能點到它（原本用物理射線，打到舊位置、骰盅不開始，2026-11-26）
+	var mid := Vector2(DiceTable.VIEW_SIZE) / 2.0
+	table.reset_round()
+	table._dice[0].position = table._table_point(mid, 0.5)
+	await (Engine.get_main_loop() as SceneTree).physics_frame
+	var before := table._pick_die(mid)
+	table.set_kept([true, false, false, false, false, false] as Array[bool], [3, 0, 0, 0, 0, 0] as Array[int])
+	var after := table._pick_die(mid)
+	if before != 0 or after == 0:
+		err = "點骰子應照現在的位置：第 1 顆在中間時點到 %d（應是 1）、剛移進保留區點到 %d（不能是 1）" % [before + 1, after + 1]
+	for attempt in (2 if err == "" else 0):
 		table.reset_round()
 		table.can_throw = true
 		var kept: Array[bool] = [attempt == 1, false, false, false, false, false]
@@ -642,11 +652,20 @@ static func check_dice_physics() -> String:
 		else:   # 骰盅：按住、往右上甩幾下、放開
 			var c := Vector2(DiceTable.VIEW_SIZE) / 2.0
 			table._gui_input(_mouse_button(c, true))
+			var deepest := 0.0
 			for k in 24:
 				var mv := InputEventMouseMotion.new()
 				mv.position = c + Vector2(sin(k * 0.9) * 180.0 + k * 6.0, cos(k * 0.9) * 60.0)
 				table._gui_input(mv)
 				await (Engine.get_main_loop() as SceneTree).physics_frame
+				for i in range(1, DiceDefs.DICE_COUNT):
+					var o: Vector3 = table._dice[i].position - table._cup.position
+					deepest = maxf(deepest, Vector2(o.x, o.z).length())
+			# 每一幀都不卡進盅壁（內緣 CUP_RADIUS）：拉回骰子要照骰盅這一步的位置，照慢一步的 position 會擠到 1.5 ~ 1.7
+			if deepest > DiceTable.CUP_RADIUS - 0.25:
+				err = "骰盅：甩的時候骰子卡進盅壁（離盅心最遠 %.2f，上限 %.2f）" % [deepest, DiceTable.CUP_RADIUS - 0.25]
+				break
+			_note("骰盅甩的時候骰子離盅心最遠 %.2f（內緣 %.2f）" % [deepest, DiceTable.CUP_RADIUS])
 			for i in DiceDefs.DICE_COUNT:   # 甩的時候骰子都在骰盅裡（骰盅剛出現時曾把骰子彈飛到桌外）
 				var d: RigidBody3D = table._dice[i]
 				var off := d.position - table._cup.position

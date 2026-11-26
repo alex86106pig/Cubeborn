@@ -53,7 +53,6 @@ const SETTLE_TIMEOUT := 6.0               # 到了還沒停好：還在動 / 斜
 const ON_TABLE_Y := 0.8                    # 停住時中心高過這個 = 疊在別顆上面：朝上是平的就移到空位、面不變；斜的照斜著處理
 # 骰子 6 面的法線（面編號 = 骰面陣列的 index）
 const NORMALS: Array[Vector3] = [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
-const DICE_LAYER := 2                      # 骰子多一層碰撞層：點骰子只打這層（看不到的高牆有 6 高，斜著看射線會先打到牆）
 const REC_EVERY := 2                       # 錄影每 2 個物理步錄一幀（30 幀 / 秒；播的時候兩幀之間補間）
 const REC_CHUNK := 6                       # 每 6 幀（0.2 秒）送一段：隊友晚約這麼久 + 網路延遲看到
 const PLAY_LEAD := 5                       # 收到這麼多幀才開始播（網路抖一下不會播到一半停住）
@@ -85,7 +84,7 @@ var _cup: AnimatableBody3D
 var _cup_mesh: MeshInstance3D
 var _cup_target := Vector3.ZERO
 var _cup_vel := Vector3.ZERO
-var _cup_prev := Vector3.ZERO
+var _cup_prev := Vector3.ZERO      # 骰盅這一步要到的位置：移動與拉回骰子都照它（AnimatableBody3D 的 sync_to_physics 讀回來的 position 慢一步）
 var _cup_arming := 0              # 骰盅剛出現：先關碰撞幾個物理步（從桌子底下瞬移上來，物理會當成高速撞上去把骰子彈飛）
 var _face_nodes: Array = []         # 每顆 6 個 [底色 MeshInstance3D, Label3D]
 var _font: Font
@@ -211,7 +210,6 @@ func _build_scene() -> void:
 
 func _make_die(i: int) -> RigidBody3D:
 	var d := RigidBody3D.new()
-	d.collision_layer = 1 | DICE_LAYER   # 照樣跟牆、桌面、骰盅、別顆撞；點骰子的射線只看 DICE_LAYER
 	d.mass = 1.0
 	d.continuous_cd = true
 	d.can_sleep = true
@@ -498,18 +496,27 @@ func _table_point(p: Vector2, h: float) -> Vector3:
 	return Vector3(clampf(at.x, -lim.x, lim.x), h, clampf(at.z, -lim.y, lim.y))
 
 
+# 點到哪顆骰子：射線對每顆「現在的」位置與轉向算（邊長 1 的方塊），取最近的；都沒打到回傳 -1
+# 不用物理射線：剛瞬移的骰子（重新排一排、放進保留區）物理世界要下一步才更新，射線會打到舊位置——
+# 保留的那顆上一輪停在桌子中間，按下去就變成點到它、骰盅不開始（檢查偶發「甩的時候骰子跑出骰盅」，2026-11-26 查到）
 func _pick_die(p: Vector2) -> int:
 	var cam := _ext_cam if world_mode else _camera
 	var vp := p if world_mode else _to_view(p)
-	var space := _root.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(cam.project_ray_origin(vp), cam.project_ray_origin(vp) + cam.project_ray_normal(vp) * 200.0, DICE_LAYER)
-	var hit := space.intersect_ray(q)
-	if hit.is_empty():
-		return -1
-	for i in _dice.size():   # 打到桌子、牆也會回傳：只認骰子
-		if _dice[i] == hit.collider:
-			return i
-	return -1
+	var from := cam.project_ray_origin(vp)
+	var to := from + cam.project_ray_normal(vp) * 200.0
+	var box := AABB(-Vector3.ONE * 0.5, Vector3.ONE)
+	var best := -1
+	var best_d := INF
+	for i in _dice.size():
+		var inv := _dice[i].global_transform.affine_inverse()
+		var hit: Variant = box.intersects_segment(inv * from, inv * to)
+		if hit == null:
+			continue
+		var d := from.distance_to(_dice[i].global_transform * (hit as Vector3))
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 
 # 骰盅：罩住要丟的骰子（在骰盅裡排好），之後跟著滑鼠
@@ -560,13 +567,13 @@ func _release_cup() -> void:
 
 
 # 甩的時候的保險：骰子碰到盅壁內緣就拉回裡面、往內反彈（甩太快物理偶爾會讓骰子穿過盅壁；骰盅不透明，看不出來）
-func _keep_in_cup() -> void:
+func _keep_in_cup(center: Vector3) -> void:
 	var inner := CUP_RADIUS - 0.6
 	for i in _dice.size():
 		if not _rolling[i]:
 			continue
 		var d := _dice[i]
-		var off := d.position - _cup.position
+		var off := d.position - center
 		var flat := Vector2(off.x, off.z)
 		var fixed := false
 		if flat.length() > inner:
@@ -580,7 +587,7 @@ func _keep_in_cup() -> void:
 			fixed = true
 		var y := clampf(off.y, 0.5, CUP_HEIGHT - 0.6)
 		if fixed or y != off.y:
-			d.position = _cup.position + Vector3(flat.x, y, flat.y)
+			d.position = center + Vector3(flat.x, y, flat.y)
 
 
 # 開場預熱（DicePanel.warm_up）：桌子、骰子、骰盅都露出來畫幾幀，第一次擲骰才不會當場編譯著色器
@@ -622,13 +629,16 @@ func _step_physics(delta: float) -> void:
 			if _cup_arming == 0:
 				_cup.collision_layer = 1
 			return
-		var step := _cup_target - _cup.position
+		# 不讀 _cup.position：sync_to_physics 設了之後讀回來的還是上一步的（實測按下後立刻讀還在 -20），
+		# 拉回骰子照舊位置算，骰盅這一步再移最多 CUP_MAX_STEP，骰子就卡進盅壁（量到離盅心最遠中位 1.51，內緣 1.7、拉回 1.1）
+		var step := _cup_target - _cup_prev
 		if step.length() > CUP_MAX_STEP:
 			step = step.normalized() * CUP_MAX_STEP
-		_cup.position += step
-		_cup_vel = _cup_vel.lerp((_cup.position - _cup_prev) / delta, 0.35)
-		_cup_prev = _cup.position
-		_keep_in_cup()
+		var at := _cup_prev + step
+		_cup.position = at
+		_cup_vel = _cup_vel.lerp(step / delta, 0.35)
+		_cup_prev = at
+		_keep_in_cup(at)
 		return
 	if state != State.ROLLING:
 		return
