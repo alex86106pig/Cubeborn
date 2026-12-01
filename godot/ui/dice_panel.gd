@@ -1203,7 +1203,8 @@ class DieView extends Control:
 		side = p_side
 		custom_minimum_size = Vector2(side, side)
 		pivot_offset = custom_minimum_size / 2.0
-		mouse_filter = Control.MOUSE_FILTER_STOP if index >= 0 else Control.MOUSE_FILTER_IGNORE
+		# 只是顯示的（index < 0）也收滑鼠才跳得出名稱提示；PASS：點擊照樣交給底下的卡片 / 列
+		mouse_filter = Control.MOUSE_FILTER_STOP if index >= 0 else Control.MOUSE_FILTER_PASS
 
 	func show_face(p_face: StringName, weapon_id: StringName, p_locked: bool, p_clickable: bool) -> void:
 		var k := DiceDefs.kind_of(p_face, weapon_id)
@@ -1214,7 +1215,29 @@ class DieView extends Control:
 		locked = p_locked
 		clickable = p_clickable
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
+		tooltip_text = face_tip(face, kind)
 		queue_redraw()
+
+	# 指著骰面跳的提示：小圖示只有 30 像素上下、又不寫字，認不出是哪一招 / 哪個效果
+	static func face_tip(p_face: StringName, p_kind: StringName) -> String:
+		match p_kind:
+			&"blank":
+				return "空白面"
+			&"grey":
+				return "%s（別的武器的技能，拿現在這把時當空白）" % DiceDefs.name_of(p_face)
+			&"skill":
+				var desc: String = ItemDefs.ITEMS[p_face].get("desc", "") if ItemDefs.ITEMS.has(p_face) else ""
+				return "技能：%s" % DiceDefs.name_of(p_face) + ("\n" + desc if desc != "" else "")
+			&"team":
+				return "全隊效果：%s" % DiceDefs.name_of(p_face)
+		return "效果：%s" % DiceDefs.name_of(p_face)
+
+	# 提示框照桌遊風格畫成卡紙（Godot 預設的提示框又小又透明，疊在骰面上讀不出來）
+	func _make_custom_tooltip(for_text: String) -> Object:
+		var box := PanelContainer.new()
+		box.add_theme_stylebox_override(&"panel", UiKit.paper_box())
+		box.add_child(UiKit.label(for_text, UiKit.FONT_NOTE, UiKit.INK, 0))
+		return box
 
 	func set_cursor(on: bool) -> void:
 		if on != cursor:

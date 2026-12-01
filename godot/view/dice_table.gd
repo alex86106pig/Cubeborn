@@ -109,6 +109,8 @@ var _stake_have := 0
 var _stake_hit := -1                # 揭曉：1 中了、0 沒中、-1 還在滾
 var _glow := 0.0                    # 已中那幾顆的金光強度（中了閃一下再退回）
 var _bodies: Array[MeshInstance3D] = []   # 每顆的骰身（金光照它的材質）
+var _die_alpha: Array[float] = []   # 每顆整顆的透明度（醞釀時淡掉，_fade_die）
+var _side_dim: Array[bool] = []     # 每顆停好了：朝上以外的面調暗（_set_side_dim），一眼看得出哪一面朝上
 var world_mode := false             # 放進遊戲的 3D 世界（use_world）
 var _ext_cam: Camera3D              # 放進遊戲世界時用遊戲的鏡頭
 var _root: Node3D
@@ -204,6 +206,8 @@ func _build_scene() -> void:
 		root.add_child(d)
 		_dice.append(d)
 		_rolling.append(false)
+		_die_alpha.append(1.0)
+		_side_dim.append(false)
 	_build_cup(root)
 	_line_up()
 
@@ -321,6 +325,7 @@ func set_faces(pool: Array, weapon_id: StringName) -> void:
 	_weapon_id = weapon_id
 	for i in mini(_dice.size(), pool.size()):
 		paint_die(_face_nodes[i], pool[i], weapon_id)
+		_refresh_faces(i)
 
 
 # 一次新的擲骰（新的一場、自己花次數擲）：全部回到桌子中間排一排、各露出不同的面
@@ -348,6 +353,8 @@ func set_kept(kept: Array[bool], faces: Array[int]) -> void:
 			_place(d, Vector3(-PLAY.x / 2.0 + 1.6 + i * 1.75, 0.5, SHELF_Z), faces[i] if i < faces.size() else 0, true)
 		else:
 			_place(d, Vector3(-PLAY.x / 2.0 + 1.6 + i * 1.75, 0.5, 0.8), faces[i] if i < faces.size() else 0, false)
+		_set_side_dim(i, true)   # 保留區的、放回桌上的都是擲過的結果
+		_refresh_faces(i)
 
 
 # 停好之後模擬層的面跟桌上不一樣（模擬層等太久自己抽了）：桌上那顆原地擺成模擬層的面
@@ -356,6 +363,7 @@ func match_faces(faces: Array[int]) -> void:
 		if not _kept[i] and up_face(_dice[i]) != faces[i]:
 			var at := _dice[i].position
 			_place(_dice[i], Vector3(at.x, 0.5, at.z), faces[i], false)
+			_refresh_faces(i)
 
 
 # 現在每顆朝上的面編號
@@ -417,6 +425,7 @@ func _throw_from_edge(power: float) -> void:
 	var n := 0
 	for i in _dice.size():
 		_rolling[i] = not _kept[i]
+		_set_side_dim(i, not _rolling[i])
 		if not _rolling[i]:
 			continue
 		var d := _dice[i]
@@ -533,6 +542,7 @@ func _begin_cup(p: Vector2) -> void:
 	var n := 0
 	for i in _dice.size():
 		_rolling[i] = not _kept[i]
+		_set_side_dim(i, not _rolling[i])
 		if not _rolling[i]:
 			continue
 		var d := _dice[i]
@@ -689,6 +699,8 @@ func _step_physics(delta: float) -> void:
 				_place(d, Vector3(spot.x, 0.5, spot.z), up_face(d), false)
 	state = State.SETTLED
 	_end_suspense()
+	for i in _dice.size():
+		_set_side_dim(i, true)
 	if _cam_focus >= 0:
 		_begin_hold(_cam_focus)
 	var faces := up_faces()
@@ -738,6 +750,7 @@ func _line_up() -> void:
 	for i in _dice.size():
 		_rolling[i] = false
 		_place(_dice[i], Vector3(-PLAY.x / 2.0 + 1.6 + i * 1.75, 0.5, 0.8), i % NORMALS.size(), false)
+		_set_side_dim(i, false)   # 還沒擲：每面都看得清楚（看得出骰子上有什麼）
 
 
 # ---------- 連線：錄影與播放 ----------
@@ -821,9 +834,10 @@ func play_frames(data: PackedByteArray) -> void:
 		state = State.ROLLING
 		charging = false
 		_cup.collision_layer = 0
-		for d in _dice:
-			d.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-			d.freeze = true
+		for i in _dice.size():
+			_dice[i].freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			_dice[i].freeze = true
+			_set_side_dim(i, false)
 
 
 func _stop_replay() -> void:
@@ -871,6 +885,8 @@ func _step_replay(delta: float) -> void:
 		replays_done += 1
 		replayed_faces = Array(up_faces())
 		state = State.SETTLED
+		for k in _dice.size():
+			_set_side_dim(k, true)
 		if _cam_focus >= 0 and _hold_t <= 0.0:
 			_begin_hold(_cam_focus)
 		_hide_cup()
@@ -1100,14 +1116,33 @@ func _fade_die(i: int, fade: float) -> void:
 		return
 	body.albedo_color.a = a
 	body.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+	_die_alpha[i] = a
+	_refresh_faces(i)
+
+
+# 停好了（on）：朝上以外的面調暗到 SIDE_FACE_ALPHA；滾動中、還沒擲時每面都一樣亮
+func _set_side_dim(i: int, on: bool) -> void:
+	if _side_dim[i] == on:
+		return
+	_side_dim[i] = on
+	_refresh_faces(i)
+
+
+# 第 i 顆每一面的透明度 = 整顆的（醞釀淡掉）×（停好了而且不是朝上那面就調暗）
+func _refresh_faces(i: int) -> void:
+	var up := up_face(_dice[i]) if _dice[i].is_inside_tree() else 0
 	for k in (_face_nodes[i] as Array).size():
 		var quad := _face_nodes[i][k][0] as MeshInstance3D
 		var lab := _face_nodes[i][k][1] as Label3D
+		var a := _die_alpha[i] * (SIDE_FACE_ALPHA if _side_dim[i] and k != up else 1.0)
+		a = snappedf(a, 0.05)   # 材質照透明度快取：一階 0.05
 		lab.modulate.a = a
 		if i >= _faces.size() or not quad.visible:
 			continue
 		var face: StringName = _faces[i][k]
-		if FaceIcons.has(face):
+		if face == DiceDefs.BLANK:
+			quad.material_override = _blank_mat(a)
+		elif FaceIcons.has(face):
 			quad.material_override = _icon_mat(face, DiceDefs.kind_of(face, _weapon_id) == &"grey", a)
 		else:
 			var m := quad.material_override as StandardMaterial3D
@@ -1222,9 +1257,14 @@ const DIE_CHAMFER := 0.08          # 切角：每面平的部分剩 DIE_SIZE −
 const DIE_WHITE := Color("fbfbf8")
 const ICON_SIZE := 0.8             # 面上的圖示（FaceIcons）
 const PATCH_SIZE := 0.8            # 沒有圖示的面：色塊 + 字
+const SIDE_FACE_ALPHA := 0.3       # 停好之後朝上以外的面：側面的圖示比頂面還顯眼，空白朝上的骰子會被看成有圖示
+const BLANK_MARK := Color("8f8574")   # 空白面的虛線圈：朝上時看得出「這面是空的」，不會被當成沒停好或看不清楚
+const BLANK_TEX_SIZE := 128
+const BLANK_DASHES := 10
 
 static var _die_mesh: ArrayMesh
-static var _icon_mats := {}        # [id, 灰] → 材質（每顆骰子共用）
+static var _icon_mats := {}        # [id, 灰, 透明度] → 材質（每顆骰子共用）
+static var _blank_tex: ImageTexture
 
 
 # 白色切角方塊（6 面 + 12 條斜邊 + 8 個角的三角形），平面著色
@@ -1286,6 +1326,42 @@ static func _icon_mat(id: StringName, grey: bool, alpha := 1.0) -> StandardMater
 	return _icon_mats[key]
 
 
+static func _blank_mat(alpha := 1.0) -> StandardMaterial3D:
+	var key := [DiceDefs.BLANK, false, alpha]
+	if not _icon_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = blank_texture()
+		m.albedo_color = Color(1, 1, 1, alpha)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.6
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_icon_mats[key] = m
+	return _icon_mats[key]
+
+
+# 空白面的記號：一圈淡灰虛線（跟效果面的實心色環同樣大小，看得出是「空的格子」）；第一次用時畫一張共用
+static func blank_texture() -> Texture2D:
+	if _blank_tex != null:
+		return _blank_tex
+	var n := BLANK_TEX_SIZE
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) / 2.0
+	var r_out := n * 0.46
+	var r_in := n * 0.37
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5) - c
+			var d := p.length()
+			var a := clampf(minf(r_out - d, d - r_in) + 0.5, 0.0, 1.0)   # 環的內外緣各抗鋸齒半個像素
+			var dash := fposmod(p.angle() / TAU * BLANK_DASHES * 2.0, 2.0)   # 一段實、一段空
+			var seg_px := TAU * d / (BLANK_DASHES * 2.0)   # 一段在這個半徑上有幾個像素長：段的兩端也抗鋸齒
+			a *= clampf(minf(dash, 1.0 - dash) * seg_px + 0.5, 0.0, 1.0) if dash < 1.0 else 0.0
+			img.set_pixel(x, y, Color(BLANK_MARK, a))
+	img.generate_mipmaps()
+	_blank_tex = ImageTexture.create_from_image(img)
+	return _blank_tex
+
+
 # 在 parent 底下做一顆邊長 1 的骰子外觀（白色切角骰身 + 6 面的圖示或色塊與字），回傳每一面的 [面, 字]（面編號 = NORMALS 的順序）
 static func build_die_visual(parent: Node3D, font: Font) -> Array:
 	var body := MeshInstance3D.new()
@@ -1317,7 +1393,7 @@ static func build_die_visual(parent: Node3D, font: Font) -> Array:
 	return nodes
 
 
-# 照骰面放圖示（FaceIcons 有圖的）或上色寫字（技能能不能用看 weapon_id：別的武器的技能是灰的 / 淡的）；空白面就是白色骰身
+# 照骰面放圖示（FaceIcons 有圖的）或上色寫字（技能能不能用看 weapon_id：別的武器的技能是灰的 / 淡的）；空白面是白色骰身加一圈淡灰虛線
 static func paint_die(nodes: Array, die: Array, weapon_id: StringName) -> void:
 	for k in mini(nodes.size(), die.size()):
 		var face: StringName = die[k]
@@ -1325,7 +1401,12 @@ static func paint_die(nodes: Array, die: Array, weapon_id: StringName) -> void:
 		var pair: Array = nodes[k]
 		var quad := pair[0] as MeshInstance3D
 		var lab := pair[1] as Label3D
-		quad.visible = kind != &"blank"
+		quad.visible = true
+		if kind == &"blank":
+			(quad.mesh as QuadMesh).size = Vector2(ICON_SIZE, ICON_SIZE)
+			quad.material_override = _blank_mat()
+			lab.text = ""
+			continue
 		if FaceIcons.has(face):
 			(quad.mesh as QuadMesh).size = Vector2(ICON_SIZE, ICON_SIZE)
 			quad.material_override = _icon_mat(face, kind == &"grey")

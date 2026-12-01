@@ -652,6 +652,9 @@ static func check_dice_physics() -> String:
 		table.settled.connect(on_settle)
 		if attempt == 0:
 			table.auto_throw(0.8)
+			err = _check_side_dim(table, false, "丟出去還在滾")
+			if err != "":
+				break
 		else:   # 骰盅：按住、往右上甩幾下、放開
 			var c := Vector2(DiceTable.VIEW_SIZE) / 2.0
 			table._gui_input(_mouse_button(c, true))
@@ -699,6 +702,8 @@ static func check_dice_physics() -> String:
 				err = "%s：第 %d 顆停在桌面外 %s" % [how, i + 1, d.position]
 			elif DiceTable.up_dot(d) < DiceTable.FLAT_DOT and frames < int(DiceTable.SETTLE_TIMEOUT * 60):
 				err = "%s：第 %d 顆斜靠著（朝上那面 %.2f）沒被推開" % [how, i + 1, DiceTable.up_dot(d)]
+		if err == "":
+			err = _check_side_dim(table, true, how + "停好")
 		if err != "":
 			break
 		_note("物理擲骰 %s：%.2f 秒停好、推了 %d 次、面 %s" % [how, frames / 60.0, table._nudges, reported])
@@ -708,6 +713,19 @@ static func check_dice_physics() -> String:
 		err = _check_edge_aim(table)
 	table.queue_free()
 	return err
+
+
+# 停好了（settled）：每顆朝上那面照原本的亮度、其他面調暗到 SIDE_FACE_ALPHA（側面的圖示不再比頂面顯眼）；還在滾時每面一樣亮
+# （揭曉那一拍其他骰子整顆淡掉：再乘上整顆的透明度）
+static func _check_side_dim(table: DiceTable, settled: bool, when: String) -> String:
+	for i in table._dice.size():
+		var up := DiceTable.up_face(table._dice[i])
+		for k in DiceTable.NORMALS.size():
+			var m := (table._face_nodes[i][k][0] as MeshInstance3D).material_override as StandardMaterial3D
+			var want := snappedf(table._die_alpha[i] * (DiceTable.SIDE_FACE_ALPHA if settled and k != up else 1.0), 0.05)
+			if not is_equal_approx(m.albedo_color.a, want):
+				return "%s：第 %d 顆第 %d 面（朝上的是 %d）透明度 %.2f，應 %.2f" % [when, i + 1, k, up, m.albedo_color.a, want]
+	return ""
 
 
 # 蓄力條每顆瞄桌上自己的落點：力道最大也是先落在桌面上、不會一出手就直接飛去撞右牆（整團撞牆會疊成一排）
@@ -1412,9 +1430,59 @@ static func check_dice_rules() -> String:
 	var fighting := view.tag_texts.duplicate()
 	view.queue_free()
 	tags.sort()
-	if tags != ["一般 ×1", "菁英 ×1", "菁英 ×1・會召喚"] or seen != 3 or not fighting.is_empty():
-		return "逛地圖時還沒醒的怪群應立遭遇卡「一般 / 菁英 ×幾隻」、會叫手下的多寫「・會召喚」（醒了的不標，畫面上看得到 %d 個）、開打不標：%s、開打時 %s" % [seen, tags, fighting]
-	return ""
+	if tags != ["一般群 1 隻", "菁英群 1 隻", "菁英群 1 隻・會召喚"] or seen != 3 or not fighting.is_empty():
+		return "逛地圖時還沒醒的怪群應立遭遇卡「一般群 / 菁英群 幾隻」、會叫手下的多寫「・會召喚」（醒了的不標，畫面上看得到 %d 個）、開打不標：%s、開打時 %s" % [seen, tags, fighting]
+	return await _check_tag_placement()
+
+
+# 遭遇卡的位置（用遊戲那種正交鏡頭看）：卡片底在畫面上高過群裡每一隻的頭頂、有名字的（稀有）再讓出名字那兩行（NAME_BLOCK_PX）
+# ——菁英站在群中心後面（畫面上比中心高）也一樣；卡片底邊落進畫面底部介面那一條（HUD_BOTTOM）就不畫，畫面中間的照畫
+static func _check_tag_placement() -> String:
+	var w := _dice_world()
+	var p := _player(w)
+	var back := _elite(w, p.pos + Vector2(0, -3))   # 離鏡頭遠：畫面上比群中心高
+	back.dormant = true
+	var front := _spawn(w, &"grunt", p.pos + Vector2(0, 3))
+	front.dormant = true
+	var pi := w.packs.size()
+	w.packs.append({"center": p.pos, "ids": [back.id, front.id], "awake": false, "template": &"plain", "loot": false, "ambush": false})
+	back.pack_id = pi
+	front.pack_id = pi
+	var low := _spawn(w, &"grunt", p.pos + Vector2(0, 15))   # 往鏡頭那邊 15：畫面最下面
+	low.dormant = true
+	_lone_pack(w, low)
+	var sv := SubViewport.new()
+	sv.size = Vector2i(1920, 1080)
+	sv.own_world_3d = true
+	_scene_root().add_child(sv)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = Config.CAMERA.view_half_height * 2.0
+	sv.add_child(cam)
+	var target := Vector3(p.pos.x, 0, p.pos.y)
+	cam.look_at_from_position(target + Vector3(0, sin(Config.CAMERA.elevation), cos(Config.CAMERA.elevation)) * 40.0, target)
+	cam.current = true
+	var view := DiceArenaView.new()
+	sv.add_child(view)
+	await (Engine.get_main_loop() as SceneTree).process_frame
+	view.sync(w, 0.016, p)
+	var err := ""
+	var texts := view.tag_texts.duplicate()
+	var shown := view._tags.filter(func(t: Label3D) -> bool: return t.visible)
+	if texts != ["菁英群 2 隻"] or shown.size() != 1:
+		err = "畫面中間的菁英群應立卡、畫面最下面（介面那一條）的不立：%s" % [texts]
+	else:
+		var tag: Label3D = shown[0]
+		var per_unit := 1080.0 / cam.size
+		var card_bottom := cam.unproject_position(tag.position).y + (tag.get_child(0).mesh as QuadMesh).size.y / 2.0 * per_unit
+		var name_top := cam.unproject_position(DiceArenaView.head_point(back)).y - DiceArenaView.NAME_BLOCK_PX
+		var head_front := cam.unproject_position(DiceArenaView.head_point(front)).y
+		if card_bottom > name_top or card_bottom > head_front:
+			err = "卡片底（畫面 y %.0f）應高過站在後面的菁英的名字（y %.0f）與前面那隻的頭（y %.0f）" % [card_bottom, name_top, head_front]
+		elif card_bottom < name_top - DiceArenaView.TAG_GAP * per_unit - 2.0:
+			err = "卡片不該離名字太遠：卡片底 y %.0f、名字頂 y %.0f" % [card_bottom, name_top]
+	sv.queue_free()
+	return err
 
 
 # 骰盤放進遊戲世界（美術方案 2：戰場旁的骰盤）：桌子轉 0.7 弧度、擺在 (30, 0, −20)，用遊戲那種正交鏡頭看；
@@ -1679,9 +1747,23 @@ static func check_dice_inspect() -> String:
 		face_err = "有圖示的面應貼圖、不寫字"
 	elif FaceIcons.has(&"frost_nova") and not icon_ok.call(2, 0.3):
 		face_err = "別的武器的技能（法杖的冰霜新星）應淡掉（0.3）"
-	elif quads[1].visible:
-		face_err = "空白面不放色塊（白色骰身）"
+	elif not quads[1].visible or ((quads[1] as MeshInstance3D).material_override as StandardMaterial3D).albedo_texture != DiceTable.blank_texture() or (labels[1] as Label3D).text != "":
+		face_err = "空白面畫一圈淡灰虛線（DiceTable.blank_texture）、不寫字"
 	holder.free()
+	if face_err == "":   # 介面上的骰面（獎勵卡、Tab 面板）指著跳名稱：只是顯示的也收滑鼠（PASS，點擊照樣交給底下的卡片）
+		var dv := DicePanel.DieView.new(-1, 32.0)
+		dv.show_face(&"whirlwind", &"swordShield", false, false)
+		var tips := [dv.tooltip_text, DicePanel.DieView.face_tip(&"fx_dmg", &"effect"), DicePanel.DieView.face_tip(&"frost_nova", &"grey"), DicePanel.DieView.face_tip(DiceDefs.BLANK, &"blank")]
+		if dv.mouse_filter != Control.MOUSE_FILTER_PASS or not tips[0].begins_with("技能：" + DiceDefs.name_of(&"whirlwind")) \
+				or tips[1] != "效果：" + DiceDefs.name_of(&"fx_dmg") or not tips[2].contains("別的武器") or tips[3] != "空白面":
+			face_err = "骰面指著應跳名稱（技能 / 效果 / 別的武器的 / 空白），只是顯示的也收滑鼠（PASS）：%s %s" % [dv.mouse_filter, tips]
+		var tip_box := dv._make_custom_tooltip(dv.tooltip_text) as PanelContainer
+		var tip_label := tip_box.get_child(0) as Label if tip_box != null else null
+		if face_err == "" and (tip_label == null or tip_label.text != dv.tooltip_text or tip_label.get_theme_font_size(&"font_size") != UiKit.FONT_NOTE):
+			face_err = "骰面的提示框應是卡紙、字用 FONT_NOTE（預設的提示框太小太透明）"
+		if tip_box != null:
+			tip_box.free()
+		dv.free()
 	if face_err != "":
 		return face_err
 	var w := _dice_world()
